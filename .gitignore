@@ -11,3 +11,9 @@ dist/
 /playwright-report/
 /coverage/
 /scripts/.last-migration
+node_modules/
+.next/
+.env
+.env.local
+test/fixtures/*.xlsx
+context/fixtures/*.xlsx

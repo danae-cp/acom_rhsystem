@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1796685116179,
+      "tag": "0000_overconfident_centennial",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796744811544,
+      "tag": "0001_revision_staging",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796747495204,
+      "tag": "0002_auth_usuarios",
+      "breakpoints": true
+    }
+  ]
+}

@@ -2,18 +2,23 @@ node_modules/
 .next/
 out/
 dist/
+*.log
+*.tsbuildinfo
+.DS_Store
+/coverage/
+/test-results/
+/playwright-report/
+/tmp/
+/scripts/.last-migration
+.vercel
+
+# Variables de entorno (nunca commitear secretos)
 .env
 .env.local
 .env*.local
-*.log
-.DS_Store
-/test-results/
-/playwright-report/
-/coverage/
-/scripts/.last-migration
-node_modules/
-.next/
-.env
-.env.local
+.env*
+!.env.example
+
+# Fixtures con datos reales de empleados (no se versionan)
 test/fixtures/*.xlsx
 context/fixtures/*.xlsx

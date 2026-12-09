@@ -12,7 +12,8 @@ INSERT INTO plazas (codigo, nombre) VALUES
   ('COLIMA', 'Colima'),
   ('LEON',   'León'),
   ('GDL',    'Guadalajara'),
-  ('TEPIC',  'Tepic');
+  ('TEPIC',  'Tepic'),
+  ('VER',    'Veracruz');
   -- futuras: agregar sin migrar código
 
 -- Distritos (observados en GDL y GENERAL)
@@ -74,7 +75,8 @@ INSERT INTO mapeo_abreviatura_fuente VALUES
   ('COL', 9,  'Colima (plaza COLIMA)'),
   ('LEO', 12, 'León (plaza LEON, Guanajuato)'),
   ('GDL', 15, 'Guadalajara (plaza GDL, Jalisco)'),
-  ('TEP', 18, 'Tepic (plaza TEPIC, Nayarit)');
+  ('TEP', 18, 'Tepic (plaza TEPIC, Nayarit)'),
+  ('VER', 30, 'Veracruz (plaza VER)');
 
 -- Estatus operativos
 INSERT INTO catalogo_estatus_operativo (codigo, descripcion) VALUES
@@ -86,4 +88,5 @@ INSERT INTO catalogo_estatus_operativo (codigo, descripcion) VALUES
   ('DETERMINADO',            'Contrato determinado'),
   ('DE_TERCERO_ESPERA_CURSO','Tercero pendiente de curso'),
   ('BAJA_PENDIENTE',         'Baja solicitada no efectiva'),
-  ('PROVISIONAL',            'Persona sin validar (solo personas)');
+  ('PROVISIONAL',            'Persona sin validar (solo personas)'),
+  ('BAJA',                   'Baja efectiva (fecha de baja registrada)');

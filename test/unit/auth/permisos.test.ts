@@ -12,7 +12,12 @@ import {
 
 describe("permisos por rol", () => {
   it("reconoce solo los cuatro roles definidos", () => {
-    expect(ROLES_USUARIO).toEqual(["ADMIN", "CAPTURISTA", "AUDITOR", "LECTURA"]);
+    expect(ROLES_USUARIO).toEqual([
+      "ADMIN",
+      "CAPTURISTA",
+      "AUDITOR",
+      "LECTURA",
+    ]);
     expect(esRolValido("ADMIN")).toBe(true);
     expect(esRolValido("admin")).toBe(false);
     expect(esRolValido("ROOT")).toBe(false);
@@ -43,6 +48,9 @@ describe("permisos por rol", () => {
     expect(puedeAcceder("ADMIN", "/importar")).toBe(true);
     expect(puedeAcceder("CAPTURISTA", "/importar")).toBe(true);
     expect(puedeAcceder("AUDITOR", "/importar")).toBe(false);
+    expect(puedeAcceder("CAPTURISTA", "/nomina")).toBe(true);
+    expect(puedeAcceder("AUDITOR", "/nomina")).toBe(false);
+    expect(puedeAcceder("LECTURA", "/nomina/descargar")).toBe(false);
     expect(puedeAcceder("AUDITOR", "/revision")).toBe(true);
     expect(puedeAcceder("LECTURA", "/revision")).toBe(false);
     expect(puedeAcceder("LECTURA", "/empleados")).toBe(true);

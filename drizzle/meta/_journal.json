@@ -22,6 +22,20 @@
       "when": 1796747495204,
       "tag": "0002_auth_usuarios",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797009076543,
+      "tag": "0003_nomina_registros",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797010202389,
+      "tag": "0004_nomina_periodo_upsert",
+      "breakpoints": true
     }
   ]
 }

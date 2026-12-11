@@ -1,4 +1,8 @@
 import { BarrasDistribucion } from "@/components/dashboard/barras-distribucion";
+import {
+  GraficaCostoNomina,
+  GraficaPercepcionesDeducciones,
+} from "@/components/dashboard/graficas-nomina";
 import { StatCard } from "@/components/dashboard/stat-card";
 import { PageHeader } from "@/components/layout/page-header";
 import { obtenerEstadisticas } from "@/lib/dashboard/estadisticas";
@@ -18,14 +22,26 @@ export default async function DashboardPage() {
         descripcion="Estado de la Base Maestra: volumen, calidad de datos y distribución por pagadora."
       />
 
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-label="Indicadores">
-        <StatCard etiqueta="Personas" valor={e.personas} detalle="Identidades únicas (CURP)" />
+      <section
+        className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
+        aria-label="Indicadores"
+      >
+        <StatCard
+          etiqueta="Personas"
+          valor={e.personas}
+          detalle="Identidades únicas (CURP)"
+        />
         <StatCard
           etiqueta="Relaciones laborales"
           valor={e.relaciones}
           detalle="Una persona puede tener varias"
         />
-        <StatCard etiqueta="Activos" valor={e.activos} detalle="Estatus ACTIVO" tono="success" />
+        <StatCard
+          etiqueta="Activos"
+          valor={e.activos}
+          detalle="Estatus de empleado ACTIVO"
+          tono="success"
+        />
         <StatCard
           etiqueta="Con errores"
           valor={e.conErrores}
@@ -44,6 +60,21 @@ export default async function DashboardPage() {
           detalle="Identidad provisional, pendiente de completar"
           tono={e.sinCurp > 0 ? "warning" : "neutral"}
         />
+      </section>
+
+      <section className="mt-8" aria-labelledby="titulo-nomina">
+        <div className="mb-4">
+          <h2 id="titulo-nomina" className="text-sm font-semibold text-white">
+            Nómina
+          </h2>
+          <p className="mt-1 text-sm text-zinc-400">
+            Últimos ocho periodos registrados en el desglose de nómina.
+          </p>
+        </div>
+        <div className="grid gap-4 lg:grid-cols-2">
+          <GraficaCostoNomina items={e.nomina} />
+          <GraficaPercepcionesDeducciones items={e.nomina} />
+        </div>
       </section>
 
       <section className="mt-8 grid gap-4 lg:grid-cols-2">

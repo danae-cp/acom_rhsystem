@@ -1,13 +1,15 @@
-import type { InferSelectModel } from "drizzle-orm";
+import type { InferInsertModel, InferSelectModel } from "drizzle-orm";
 import {
   datosBancarios,
   datosContacto,
   domicilios,
   identificaciones,
   movimientosImss,
+  nominaRegistros,
   personas,
   relacionesLaborales,
 } from "../db/schema";
+import type { EstatusEmpleado } from "./estatus-empleado";
 
 /**
  * Tipos de dominio para el motor de exportación a Nomipaq.
@@ -21,6 +23,9 @@ export type DatosBancarios = InferSelectModel<typeof datosBancarios>;
 export type DatosContacto = InferSelectModel<typeof datosContacto>;
 export type Identificacion = InferSelectModel<typeof identificaciones>;
 export type MovimientoIMSS = InferSelectModel<typeof movimientosImss>;
+export type RegistroNomina = InferSelectModel<typeof nominaRegistros>;
+export type RegistroNominaInsert = InferInsertModel<typeof nominaRegistros>;
+export type { EstatusEmpleado };
 
 /** Paquete de registros de una persona y todas sus entidades relacionadas. */
 export interface EntradaEmpleado {
@@ -65,6 +70,21 @@ export interface EmpleadoConsolidado {
   fechaBaja: string | null;
   fechaReingreso: string | null;
   estatusOperativo: string;
+  estatusEmpleado: EstatusEmpleado;
+
+  // Captura IDSE por evento; el exportador repite FOLIO / FECHA MOVIMIENTO.
+  folioAlta: string | null;
+  fechaMovimientoAlta: string | null;
+  fechaModificacionSalario: string | null;
+  nuevoSdi: string | null;
+  folioModificacion: string | null;
+  fechaMovimientoModificacion: string | null;
+  folioBaja: string | null;
+  fechaMovimientoBaja: string | null;
+  sdiActual: string | null;
+  folioReingreso: string | null;
+  fechaMovimientoReingreso: string | null;
+
   pagadora: string | null; // código del contexto
   plaza: string | null;
   distrito: string | null;

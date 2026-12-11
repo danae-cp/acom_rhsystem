@@ -11,14 +11,22 @@
  *  - LECTURA: solo Dashboard y Empleados; PII enmascarada.
  */
 
-export const ROLES_USUARIO = ["ADMIN", "CAPTURISTA", "AUDITOR", "LECTURA"] as const;
+export const ROLES_USUARIO = [
+  "ADMIN",
+  "CAPTURISTA",
+  "AUDITOR",
+  "LECTURA",
+] as const;
 
 export type RolUsuario = (typeof ROLES_USUARIO)[number];
 
 export const ROL_POR_DEFECTO: RolUsuario = "LECTURA";
 
 export function esRolValido(valor: unknown): valor is RolUsuario {
-  return typeof valor === "string" && (ROLES_USUARIO as readonly string[]).includes(valor);
+  return (
+    typeof valor === "string" &&
+    (ROLES_USUARIO as readonly string[]).includes(valor)
+  );
 }
 
 export function normalizarRol(valor: unknown): RolUsuario {
@@ -42,7 +50,11 @@ export const ROLES_IMPORTACION: readonly RolUsuario[] = ["ADMIN", "CAPTURISTA"];
 export const ROLES_EXPORTACION: readonly RolUsuario[] = ["ADMIN", "CAPTURISTA"];
 
 /** Roles que pueden consultar la bandeja de revisión (solo ADMIN/CAPTURISTA editan). */
-export const ROLES_REVISION: readonly RolUsuario[] = ["ADMIN", "CAPTURISTA", "AUDITOR"];
+export const ROLES_REVISION: readonly RolUsuario[] = [
+  "ADMIN",
+  "CAPTURISTA",
+  "AUDITOR",
+];
 
 export function puedeEditar(rol: RolUsuario): boolean {
   return ROLES_ESCRITURA.includes(rol);
@@ -76,13 +88,15 @@ interface ReglaRuta {
 const REGLAS_RUTAS: readonly ReglaRuta[] = [
   { prefijo: "/admin", roles: ["ADMIN"] },
   { prefijo: "/importar", roles: ROLES_IMPORTACION },
+  { prefijo: "/nomina", roles: ROLES_IMPORTACION },
   { prefijo: "/exportar", roles: ROLES_EXPORTACION },
   { prefijo: "/revision", roles: ROLES_REVISION },
 ];
 
 export function reglaDeRuta(pathname: string): ReglaRuta | undefined {
   return REGLAS_RUTAS.find(
-    (regla) => pathname === regla.prefijo || pathname.startsWith(`${regla.prefijo}/`),
+    (regla) =>
+      pathname === regla.prefijo || pathname.startsWith(`${regla.prefijo}/`),
   );
 }
 

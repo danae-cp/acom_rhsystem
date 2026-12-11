@@ -4,7 +4,13 @@ import type { HojaLeida } from "../../../lib/importacion/parser-xlsx";
 import { construirFilaSaneada } from "../../../lib/importacion/promotor";
 import { parsearFecha } from "../../../lib/importacion/saneamiento/fechas";
 import { normalizarNoEmpleadoOficial } from "../../../lib/nomina/no-empleado-oficial";
-import { aplicarSdiPorDefecto, filasDeHoja, marcarSinNoEmpleado, analizarColumnas, mapeoDesdeAnalisis } from "../../../lib/importacion/servicio";
+import {
+  aplicarSdiPorDefecto,
+  filasDeHoja,
+  marcarSinNoEmpleado,
+  analizarColumnas,
+  mapeoDesdeAnalisis,
+} from "../../../lib/importacion/servicio";
 
 const ENCABEZADOS = [
   "NOMBRE COMPLETO",
@@ -22,7 +28,20 @@ const ENCABEZADOS = [
 ];
 
 const HOJA: HojaLeida = { nombre: "BD", encabezados: ENCABEZADOS, filas: [] };
-const MAAA = ["MARTINEZ ALVAREZ ALEXIS JAIR", "", "MAAA960510HCMRLL06", "MAAA9605108F2", "52139600838", "", "", "", "", "", "", ""];
+const MAAA = [
+  "MARTINEZ ALVAREZ ALEXIS JAIR",
+  "",
+  "MAAA960510HCMRLL06",
+  "MAAA9605108F2",
+  "52139600838",
+  "",
+  "",
+  "",
+  "",
+  "",
+  "",
+  "",
+];
 
 function fila(sobrescribir: Partial<Record<string, string>>): string[] {
   const base = [...MAAA];
@@ -47,25 +66,38 @@ describe("No. empleado oficial en el archivo", () => {
   });
 
   it("un código original (no oficial) sigue tratándose como código de la fuente", () => {
-    const f = construirFilaSaneada(HOJA, fila({ "NO. EMPLEADO": "MEGE3COLT0149" }));
+    const f = construirFilaSaneada(
+      HOJA,
+      fila({ "NO. EMPLEADO": "MEGE3COLT0149" }),
+    );
     expect(f.noEmpleadoOficial).toBeNull();
     expect(f.noEmpleadoOriginal).toBe("MEGE3COLT0149");
   });
 });
 
 describe("antigüedad (fecha de alta)", () => {
-  it("FECHA ALTA INTELA tiene prioridad sobre FECHA ALTA", () => {
+  it("toma la fecha histórica más antigua, no la pagadora actual", () => {
     const f = construirFilaSaneada(
       HOJA,
       fila({ "FECHA ALTA": "01/10/2025", "FECHA ALTA INTELA": "15/03/2019" }),
     );
     expect(f.datosLaborales.fechaAlta).toBe("2019-03-15");
   });
+
+  it("la fecha genérica no desplaza una fecha histórica de pagadora", () => {
+    const f = construirFilaSaneada(
+      HOJA,
+      fila({ "FECHA ALTA": "15/03/2018", "FECHA ALTA INTELA": "01/10/2025" }),
+    );
+    expect(f.datosLaborales.fechaAlta).toBe("2025-10-01");
+  });
 });
 
 describe("estatus operativo", () => {
   it("sin fecha de baja es ACTIVO", () => {
-    expect(construirFilaSaneada(HOJA, fila({})).datosLaborales.estatusOperativo).toBe("ACTIVO");
+    expect(
+      construirFilaSaneada(HOJA, fila({})).datosLaborales.estatusOperativo,
+    ).toBe("ACTIVO");
   });
 
   it("con fecha de baja es BAJA", () => {
@@ -75,7 +107,10 @@ describe("estatus operativo", () => {
   });
 
   it("la fecha de baja con hora de Excel se acepta", () => {
-    const f = construirFilaSaneada(HOJA, fila({ "FECHA BAJA": "9/10/2023 12:00 AM" }));
+    const f = construirFilaSaneada(
+      HOJA,
+      fila({ "FECHA BAJA": "9/10/2023 12:00 AM" }),
+    );
     expect(f.errores).toEqual([]);
     expect(f.datosLaborales.estatusOperativo).toBe("BAJA");
   });
@@ -93,7 +128,10 @@ describe("estatus operativo", () => {
   });
 
   it("un estatus escrito en el archivo (ESPERA BAJA) gana sobre la fecha de baja", () => {
-    const f = construirFilaSaneada(HOJA, fila({ ESTATUS: "ESPERA BAJA", "FECHA BAJA": "09/10/2023" }));
+    const f = construirFilaSaneada(
+      HOJA,
+      fila({ ESTATUS: "ESPERA BAJA", "FECHA BAJA": "09/10/2023" }),
+    );
     expect(f.datosLaborales.estatusOperativo).toBe("ESPERA_BAJA");
   });
 });
@@ -107,12 +145,19 @@ describe("nombre obligatorio", () => {
 
 describe("plaza y distrito", () => {
   it("la plaza sale de CIUDAD cuando no hay columna PLAZA", () => {
-    expect(construirFilaSaneada(HOJA, fila({ CIUDAD: "VERACRUZ" })).plazaCodigo).toBe("VER");
-    expect(construirFilaSaneada(HOJA, fila({ CIUDAD: "LEÓN" })).plazaCodigo).toBe("LEON");
+    expect(
+      construirFilaSaneada(HOJA, fila({ CIUDAD: "VERACRUZ" })).plazaCodigo,
+    ).toBe("VER");
+    expect(
+      construirFilaSaneada(HOJA, fila({ CIUDAD: "LEÓN" })).plazaCodigo,
+    ).toBe("LEON");
   });
 
   it("el distrito se normaliza a código (LOPEZ MATEOS -> LOPEZ_MATEOS)", () => {
-    expect(construirFilaSaneada(HOJA, fila({ DISTRITO: "LOPEZ MATEOS" })).distritoCodigo).toBe("LOPEZ_MATEOS");
+    expect(
+      construirFilaSaneada(HOJA, fila({ DISTRITO: "LOPEZ MATEOS" }))
+        .distritoCodigo,
+    ).toBe("LOPEZ_MATEOS");
   });
 
   it("plazaDesdeTexto reconoce las plazas y sus variantes", () => {
@@ -124,8 +169,19 @@ describe("plaza y distrito", () => {
 });
 
 describe("nombre en una sola columna rotulada APELLIDO PATERNO", () => {
-  const ENCABEZADOS_NOMBRE = ["APELLIDO PATERNO", "APELLIDO MATERNO", "NOMBRE (S)", "CURP", "RFC", "NSS"];
-  const HOJA_NOMBRE: HojaLeida = { nombre: "BD", encabezados: ENCABEZADOS_NOMBRE, filas: [] };
+  const ENCABEZADOS_NOMBRE = [
+    "APELLIDO PATERNO",
+    "APELLIDO MATERNO",
+    "NOMBRE (S)",
+    "CURP",
+    "RFC",
+    "NSS",
+  ];
+  const HOJA_NOMBRE: HojaLeida = {
+    nombre: "BD",
+    encabezados: ENCABEZADOS_NOMBRE,
+    filas: [],
+  };
 
   it("separa el nombre completo cuando no hay más partes", () => {
     const f = construirFilaSaneada(HOJA_NOMBRE, [
@@ -196,13 +252,19 @@ describe("reglas del lote (SDI por defecto y No. empleado)", () => {
     const filas = filasDeHoja(hoja, mapeoBase);
     marcarSinNoEmpleado(filas, null);
     const sinPlaza = filas[2].fila;
-    expect(sinPlaza.advertencias).toContain("no_empleado:sin_plaza_para_generar");
-    expect(filas[0].fila.advertencias).not.toContain("no_empleado:sin_plaza_para_generar");
+    expect(sinPlaza.advertencias).toContain(
+      "no_empleado:sin_plaza_para_generar",
+    );
+    expect(filas[0].fila.advertencias).not.toContain(
+      "no_empleado:sin_plaza_para_generar",
+    );
   });
 
   it("con plaza del wizard no hay advertencia de No. oficial", () => {
     const filas = filasDeHoja(hoja, mapeoBase);
     marcarSinNoEmpleado(filas, "COLIMA");
-    expect(filas[2].fila.advertencias).not.toContain("no_empleado:sin_plaza_para_generar");
+    expect(filas[2].fila.advertencias).not.toContain(
+      "no_empleado:sin_plaza_para_generar",
+    );
   });
 });

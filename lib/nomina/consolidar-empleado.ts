@@ -16,7 +16,10 @@ function domicilioATexto(d: Domicilio | undefined): string | null {
   return partes.length ? partes.join(" ") : null;
 }
 
-function elegirDomicilio(domicilios: Domicilio[], tipo: string): Domicilio | undefined {
+function elegirDomicilio(
+  domicilios: Domicilio[],
+  tipo: string,
+): Domicilio | undefined {
   return (
     domicilios.find((d) => d.tipo === tipo) ??
     (tipo === "PARTICULAR" ? domicilios[0] : undefined)
@@ -24,7 +27,9 @@ function elegirDomicilio(domicilios: Domicilio[], tipo: string): Domicilio | und
 }
 
 /** Consolida una entrada en una lista (una fila por relación laboral). */
-export function consolidarEmpleadoDesdeDatos(entrada: EntradaEmpleado): EmpleadoConsolidado[] {
+export function consolidarEmpleadoDesdeDatos(
+  entrada: EntradaEmpleado,
+): EmpleadoConsolidado[] {
   const { persona, relacionesLaborales, domicilios, datosBancarios } = entrada;
 
   const dir = elegirDomicilio(domicilios, "PARTICULAR");
@@ -44,7 +49,8 @@ export function consolidarEmpleadoDesdeDatos(entrada: EntradaEmpleado): Empleado
       persona.nombreCompleto ??
       ([persona.nombres, persona.apellidoPaterno, persona.apellidoMaterno]
         .filter(Boolean)
-        .join(" ") || null),
+        .join(" ") ||
+        null),
     fechaNacimiento: persona.fechaNacimiento,
     sexo: persona.sexo,
     lugarNacimiento: persona.lugarNacimiento,
@@ -57,9 +63,25 @@ export function consolidarEmpleadoDesdeDatos(entrada: EntradaEmpleado): Empleado
     fechaBaja: rel.fechaBaja,
     fechaReingreso: rel.fechaReingreso,
     estatusOperativo: rel.estatusOperativo,
-    pagadora: rel.contextoId ? (entrada.contextosPorId?.[rel.contextoId] ?? null) : null,
+    estatusEmpleado: rel.estatusEmpleado,
+    folioAlta: rel.folioAlta,
+    fechaMovimientoAlta: rel.fechaMovimientoAlta,
+    fechaModificacionSalario: rel.fechaModificacionSalario,
+    nuevoSdi: rel.nuevoSdi,
+    folioModificacion: rel.folioModificacion,
+    fechaMovimientoModificacion: rel.fechaMovimientoModificacion,
+    folioBaja: rel.folioBaja,
+    fechaMovimientoBaja: rel.fechaMovimientoBaja,
+    sdiActual: rel.sdiActual,
+    folioReingreso: rel.folioReingreso,
+    fechaMovimientoReingreso: rel.fechaMovimientoReingreso,
+    pagadora: rel.contextoId
+      ? (entrada.contextosPorId?.[rel.contextoId] ?? null)
+      : null,
     plaza: rel.plazaId ? (entrada.plazasPorId?.[rel.plazaId] ?? null) : null,
-    distrito: rel.distritoId ? (entrada.distritosPorId?.[rel.distritoId] ?? null) : null,
+    distrito: rel.distritoId
+      ? (entrada.distritosPorId?.[rel.distritoId] ?? null)
+      : null,
 
     domicilio: domicilioATexto(dir),
     colonia: dir?.colonia ?? null,

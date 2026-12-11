@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "nomina_registros_relacion_periodo_uq" ON "nomina_registros" USING btree ("relacion_laboral_id","periodo_de","periodo_a");

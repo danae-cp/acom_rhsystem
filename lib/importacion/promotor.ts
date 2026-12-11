@@ -4,6 +4,7 @@ import type { Ejecutor } from "../db/ejecutor";
 import type { CampoCanonico } from "./diccionario-canonico";
 import { mapearColumnas } from "./mapeador";
 import { plazaDesdeTexto } from "./plazas";
+import { mapearEstatusEmpleado } from "../nomina/estatus-empleado";
 import { normalizarNoEmpleadoOficial } from "../nomina/no-empleado-oficial";
 import type { HojaLeida } from "./parser-xlsx";
 import {
@@ -65,6 +66,17 @@ export interface DatosLaboralesSaneados {
   fechaBaja: string | null;
   fechaReingreso: string | null;
   estatusOperativo: string;
+  folioAlta: string | null;
+  fechaMovimientoAlta: string | null;
+  fechaModificacionSalario: string | null;
+  nuevoSdi: string | null;
+  folioModificacion: string | null;
+  fechaMovimientoModificacion: string | null;
+  folioBaja: string | null;
+  fechaMovimientoBaja: string | null;
+  sdiActual: string | null;
+  folioReingreso: string | null;
+  fechaMovimientoReingreso: string | null;
 }
 
 /** Datos que no vienen en la plantilla y captura la aplicación (nómina). */
@@ -76,6 +88,17 @@ export interface DatosLaboralesImportados {
   fechaBaja?: string | null;
   fechaReingreso?: string | null;
   estatusOperativo?: string | null;
+  folioAlta?: string | null;
+  fechaMovimientoAlta?: string | null;
+  fechaModificacionSalario?: string | null;
+  nuevoSdi?: string | number | null;
+  folioModificacion?: string | null;
+  fechaMovimientoModificacion?: string | null;
+  folioBaja?: string | null;
+  fechaMovimientoBaja?: string | null;
+  sdiActual?: string | number | null;
+  folioReingreso?: string | null;
+  fechaMovimientoReingreso?: string | null;
 }
 
 /** Fila lista para persistir. `errores` bloquea la promoción. */
@@ -136,7 +159,10 @@ export interface ContextoPromocion {
   distritoCodigo?: string | null;
   fuente?: string | null;
   /** Genera el No. oficial solo cuando la relación no lo trae y hay plaza. */
-  generarNoEmpleado?: (plazaCodigo: string, ejecutor: Ejecutor) => Promise<string>;
+  generarNoEmpleado?: (
+    plazaCodigo: string,
+    ejecutor: Ejecutor,
+  ) => Promise<string>;
 }
 
 export interface ResultadoPromocion {
@@ -193,10 +219,16 @@ export function dividirNombreCompleto(nombre: string | null | undefined): {
   nombres: string | null;
 } {
   const tokens = normalizarTexto(aString(nombre)).split(" ").filter(Boolean);
-  if (tokens.length === 0) return { apellidoPaterno: null, apellidoMaterno: null, nombres: null };
-  if (tokens.length === 1) return { apellidoPaterno: null, apellidoMaterno: null, nombres: tokens[0] };
+  if (tokens.length === 0)
+    return { apellidoPaterno: null, apellidoMaterno: null, nombres: null };
+  if (tokens.length === 1)
+    return { apellidoPaterno: null, apellidoMaterno: null, nombres: tokens[0] };
   if (tokens.length === 2) {
-    return { apellidoPaterno: tokens[0], apellidoMaterno: null, nombres: tokens[1] };
+    return {
+      apellidoPaterno: tokens[0],
+      apellidoMaterno: null,
+      nombres: tokens[1],
+    };
   }
 
   const tomarApellido = (inicio: number): { valor: string; fin: number } => {
@@ -247,13 +279,34 @@ function normalizarSexo(valor: string | null): string | null {
 }
 
 /** Convierte "$1,234.56" / "1234.5" a "1234.5600" (NUMERIC(12,4)). */
-export function normalizarMonto(valor: string | number | null | undefined): string | null {
+export function normalizarMonto(
+  valor: string | number | null | undefined,
+): string | null {
   if (valor === null || valor === undefined || valor === "") return null;
   const limpio = String(valor).replace(/[$,\s]/g, "");
   if (limpio === "") return null;
   const n = Number(limpio);
   if (!Number.isFinite(n)) return null;
   return n.toFixed(4);
+}
+
+/**
+ * Devuelve la fecha válida más antigua de la lista recibida. El llamador define
+ * qué pagadoras participan en la antigüedad; no depende del orden de columnas.
+ */
+export function fechaAltaMasAntigua(
+  valores: (string | null | undefined)[],
+): string | null {
+  let masAntigua: string | null = null;
+  for (const valor of valores) {
+    if (!valor) continue;
+    const resultado = parsearFecha(valor);
+    if (!resultado.valido || !resultado.valor) continue;
+    if (masAntigua === null || resultado.valor < masAntigua) {
+      masAntigua = resultado.valor;
+    }
+  }
+  return masAntigua;
 }
 
 function limpiarTelefono(valor: string | null): string | null {
@@ -287,7 +340,8 @@ export function construirFilaSaneada(
       .map((col) => aString(fila[col]).trim())
       .filter((v) => v !== "");
 
-  const valor = (campo: CampoCanonico): string | null => valores(campo)[0] ?? null;
+  const valor = (campo: CampoCanonico): string | null =>
+    valores(campo)[0] ?? null;
 
   const sanear = (
     campo: string,
@@ -304,7 +358,11 @@ export function construirFilaSaneada(
     return r.valido ? r.valor : bloqueante ? r.valor : null;
   };
 
-  const sanearFecha = (campo: string, raw: string | null, bloqueante = true): string | null => {
+  const sanearFecha = (
+    campo: string,
+    raw: string | null,
+    bloqueante = true,
+  ): string | null => {
     if (raw === null || raw.trim() === "") return null;
     const r = parsearFecha(raw);
     if (!r.valido) {
@@ -322,11 +380,19 @@ export function construirFilaSaneada(
   const curp = sanear("curp", valor("curp"), sanitizarCURP);
   const rfc = sanear("rfc", valor("rfc"), sanitizarRFC);
   const nss = sanear("nss", valor("nss"), sanitizarNSS);
-  let fechaNacimiento = sanearFecha("fecha_nacimiento", valor("fecha_nacimiento"));
+  let fechaNacimiento = sanearFecha(
+    "fecha_nacimiento",
+    valor("fecha_nacimiento"),
+  );
 
   // La plantilla operativa no siempre trae fecha de nacimiento; la CURP la
   // codifica (posiciones 5-10 = YYMMDD, posición 17 = siglo 0/1).
-  if (!fechaNacimiento && curp && curp.length === 18 && /^\d{6}$/.test(curp.slice(4, 10))) {
+  if (
+    !fechaNacimiento &&
+    curp &&
+    curp.length === 18 &&
+    /^\d{6}$/.test(curp.slice(4, 10))
+  ) {
     const siglo = curp[16] === "0" ? 1900 : 2000;
     const derivada = parsearFecha(
       `${siglo + Number(curp.slice(4, 6))}-${curp.slice(6, 8)}-${curp.slice(8, 10)}`,
@@ -338,7 +404,9 @@ export function construirFilaSaneada(
   }
 
   if (!curp && !(rfc && fechaNacimiento)) {
-    errores.push("identidad:sin_llave (se requiere CURP o RFC + fecha de nacimiento)");
+    errores.push(
+      "identidad:sin_llave (se requiere CURP o RFC + fecha de nacimiento)",
+    );
   } else if (!curp) {
     advertencias.push("curp:curp_vacia (se usa RFC + fecha de nacimiento)");
   }
@@ -377,7 +445,8 @@ export function construirFilaSaneada(
 
   const nombreCompleto = nombreCompletoRaw
     ? normalizarTexto(nombreCompletoRaw)
-    : [apellidoPaterno, apellidoMaterno, nombres].filter(Boolean).join(" ") || null;
+    : [apellidoPaterno, apellidoMaterno, nombres].filter(Boolean).join(" ") ||
+      null;
 
   if (!nombreCompleto && !apellidoPaterno && !nombres) {
     errores.push("nombre:sin_nombre");
@@ -388,7 +457,12 @@ export function construirFilaSaneada(
   if (!sexo && curp && curp.length >= 11) sexo = curp[10] === "M" ? "M" : "H";
 
   // --- Domicilio (CP no bloqueante: se omite si es inválido) ---------------
-  const cp = sanear("cp", valor("cp") ?? valor("cp_fiscal"), sanitizarCP, false);
+  const cp = sanear(
+    "cp",
+    valor("cp") ?? valor("cp_fiscal"),
+    sanitizarCP,
+    false,
+  );
   const calle = valor("calle") ?? valor("domicilio");
   const colonia = valor("colonia");
   const ciudad = valor("ciudad");
@@ -418,9 +492,7 @@ export function construirFilaSaneada(
   const bancoRaw = valor("banco");
   const banco = bancoRaw ? normalizarTexto(bancoRaw) : null;
   const datosBancarios: DatosBancariosSaneados | null =
-    banco || clabe || cuenta
-      ? { banco, clabe, cuenta: cuenta || clabe }
-      : null;
+    banco || clabe || cuenta ? { banco, clabe, cuenta: cuenta || clabe } : null;
 
   // --- Contacto ------------------------------------------------------------
   const telefonoPrincipal = limpiarTelefono(valor("telefono_principal"));
@@ -434,48 +506,77 @@ export function construirFilaSaneada(
 
   // --- Estatus / códigos de empleado --------------------------------------
   const rawEstatus = valor("no_empleado_original");
-  const noEmpleadoOficial = rawEstatus ? normalizarNoEmpleadoOficial(rawEstatus) : null;
-  const clasificaciones = rawEstatus && !noEmpleadoOficial ? procesarEstatus(rawEstatus) : [];
+  const noEmpleadoOficial = rawEstatus
+    ? normalizarNoEmpleadoOficial(rawEstatus)
+    : null;
+  const clasificaciones =
+    rawEstatus && !noEmpleadoOficial ? procesarEstatus(rawEstatus) : [];
   const codigosEmpleado = clasificaciones
-    .filter((c): c is { tipo: "codigo_empleado"; codigo: string } => c.tipo === "codigo_empleado")
+    .filter(
+      (c): c is { tipo: "codigo_empleado"; codigo: string } =>
+        c.tipo === "codigo_empleado",
+    )
     .map((c) => c.codigo);
-  const estatusDetectado = clasificaciones.reduce<string | undefined>((acc, c) => {
-    if (acc) return acc;
-    return c.tipo === "estatus_operativo" ? c.estatus : undefined;
-  }, undefined);
+  const estatusDetectado = clasificaciones.reduce<string | undefined>(
+    (acc, c) => {
+      if (acc) return acc;
+      return c.tipo === "estatus_operativo" ? c.estatus : undefined;
+    },
+    undefined,
+  );
 
   const noEmpleadoOriginal = noEmpleadoOficial
     ? null
-    : (codigosEmpleado[0] ?? (estatusDetectado || !rawEstatus ? null : rawEstatus.trim()) ?? null);
+    : (codigosEmpleado[0] ??
+      (estatusDetectado || !rawEstatus ? null : rawEstatus.trim()) ??
+      null);
 
   // --- Plaza y distrito ------------------------------------------------------
-  const plazaCodigo = plazaDesdeTexto(valor("plaza")) ?? plazaDesdeTexto(valor("ciudad"));
+  const plazaCodigo =
+    plazaDesdeTexto(valor("plaza")) ?? plazaDesdeTexto(valor("ciudad"));
   const distritoCodigo = valor("distrito")
     ? normalizarTexto(valor("distrito")!).replace(/\s+/g, "_")
     : null;
 
   // --- Laborales -----------------------------------------------------------
   const sdi =
-    normalizarMonto(valor("sdi")) ??
-    normalizarMonto(valor("nuevo_sdi"));
+    normalizarMonto(valor("sdi")) ?? normalizarMonto(valor("nuevo_sdi"));
   const sdiIdse =
     normalizarMonto(valor("sdi_idse")) ??
     normalizarMonto(valor("sdi")) ??
     normalizarMonto(valor("nuevo_sdi"));
 
-  // Antigüedad real: FECHA ALTA INTELA / ANAYA tienen prioridad sobre la fecha de captura.
-  const fechaAlta = sanearFecha(
-    "fecha_alta",
-    valor("fecha_alta_intela") ??
-      valor("fecha_alta_anaya") ??
-      valor("fecha_alta") ??
-      valor("fecha_alta_megon"),
-  );
+  // Antigüedad real (regla final): la fecha MÁS ANTIGUA entre Megon, Intela y
+  // Anaya. La fecha genérica es respaldo solo si ninguna de esas pagadoras trae
+  // dato. Vizcaya se conserva como campo canónico, pero no entra en esta regla.
+  const fechasPagadoras = [
+    valor("fecha_alta_megon"),
+    valor("fecha_alta_intela"),
+    valor("fecha_alta_anaya"),
+  ].filter((fecha): fecha is string => Boolean(fecha));
+  const fechaGenerica = valor("fecha_alta");
+  const fechasAlta =
+    fechasPagadoras.length > 0
+      ? fechasPagadoras
+      : fechaGenerica
+        ? [fechaGenerica]
+        : [];
+  const fechaAlta = fechaAltaMasAntigua(fechasAlta);
+  if (fechasAlta.length > 0 && fechaAlta === null) {
+    errores.push("fecha_alta:fecha_formato_invalido");
+  }
+
   const fechaBaja = valor("fecha_baja")
     ? sanearFecha("fecha_baja", valor("fecha_baja"))
     : sanearFecha("ffm", valor("ffm"), false);
-  const fechaReingreso = sanearFecha("fecha_reingreso", valor("fecha_reingreso"));
+  const fechaReingreso = sanearFecha(
+    "fecha_reingreso",
+    valor("fecha_reingreso"),
+  );
 
+  // Movimientos IDSE del layout. Las columnas FOLIO / FECHA MOVIMIENTO se
+  // repiten en la plantilla maestra, por lo que solo se llenan los campos con
+  // una fuente canónica inequívoca. El resto queda null hasta definir el layout.
   const datosLaborales: DatosLaboralesSaneados = {
     sdi,
     sdiIdse,
@@ -485,6 +586,25 @@ export function construirFilaSaneada(
     fechaReingreso,
     // Regla: estatus escrito en el archivo > con fecha de baja = BAJA > ACTIVO.
     estatusOperativo: estatusDetectado ?? (fechaBaja ? "BAJA" : "ACTIVO"),
+    folioAlta: valor("folio"),
+    fechaMovimientoAlta: sanearFecha(
+      "fecha_movimiento",
+      valor("fecha_movimiento"),
+      false,
+    ),
+    fechaModificacionSalario: sanearFecha(
+      "fecha_modificacion_salario",
+      valor("fecha_modificacion_salario"),
+      false,
+    ),
+    nuevoSdi: normalizarMonto(valor("nuevo_sdi")),
+    folioModificacion: null,
+    fechaMovimientoModificacion: null,
+    folioBaja: null,
+    fechaMovimientoBaja: null,
+    sdiActual: sdiIdse ?? sdi,
+    folioReingreso: null,
+    fechaMovimientoReingreso: null,
   };
 
   if (opciones.datosLaborales) {
@@ -515,7 +635,54 @@ export function construirFilaSaneada(
       if (v !== null) datosLaborales.fechaReingreso = v;
     }
     if (ov.estatusOperativo !== undefined && ov.estatusOperativo !== null) {
-      datosLaborales.estatusOperativo = normalizarTexto(ov.estatusOperativo).replace(/\s+/g, "_");
+      datosLaborales.estatusOperativo = normalizarTexto(
+        ov.estatusOperativo,
+      ).replace(/\s+/g, "_");
+    }
+
+    const fechasOverride: Array<
+      [keyof DatosLaboralesSaneados, string | null | undefined]
+    > = [
+      ["fechaMovimientoAlta", ov.fechaMovimientoAlta],
+      ["fechaModificacionSalario", ov.fechaModificacionSalario],
+      ["fechaMovimientoModificacion", ov.fechaMovimientoModificacion],
+      ["fechaMovimientoBaja", ov.fechaMovimientoBaja],
+      ["fechaMovimientoReingreso", ov.fechaMovimientoReingreso],
+    ];
+    for (const [campo, raw] of fechasOverride) {
+      if (raw === undefined || raw === null) continue;
+      const v = sanearFecha(campo, raw);
+      if (v !== null)
+        (datosLaborales as unknown as Record<string, string | null>)[campo] = v;
+    }
+
+    const montosOverride: Array<
+      [keyof DatosLaboralesSaneados, string | number | null | undefined]
+    > = [
+      ["nuevoSdi", ov.nuevoSdi],
+      ["sdiActual", ov.sdiActual],
+    ];
+    for (const [campo, raw] of montosOverride) {
+      if (raw === undefined || raw === null) continue;
+      const v = normalizarMonto(raw);
+      if (v === null) errores.push(`${campo}:monto_invalido`);
+      else
+        (datosLaborales as unknown as Record<string, string | null>)[campo] = v;
+    }
+
+    const foliosOverride: Array<
+      [keyof DatosLaboralesSaneados, string | null | undefined]
+    > = [
+      ["folioAlta", ov.folioAlta],
+      ["folioModificacion", ov.folioModificacion],
+      ["folioBaja", ov.folioBaja],
+      ["folioReingreso", ov.folioReingreso],
+    ];
+    for (const [campo, raw] of foliosOverride) {
+      if (raw === undefined || raw === null) continue;
+      const limpio = normalizarTexto(raw).trim();
+      (datosLaborales as unknown as Record<string, string | null>)[campo] =
+        limpio === "" ? null : limpio;
     }
   }
 
@@ -536,7 +703,9 @@ export function construirFilaSaneada(
     nss,
     fechaNacimiento,
     sexo,
-    lugarNacimiento: valor("lugar_nacimiento") ? normalizarTexto(valor("lugar_nacimiento")!) : null,
+    lugarNacimiento: valor("lugar_nacimiento")
+      ? normalizarTexto(valor("lugar_nacimiento")!)
+      : null,
     domicilio,
     datosBancarios,
     datosContacto,
@@ -550,7 +719,10 @@ export function construirFilaSaneada(
 // Resolución de catálogos (contexto / plaza / distrito)
 // ---------------------------------------------------------------------------
 
-async function resolverContexto(tx: Ejecutor, ctx: ContextoPromocion): Promise<string | null> {
+async function resolverContexto(
+  tx: Ejecutor,
+  ctx: ContextoPromocion,
+): Promise<string | null> {
   if (ctx.contextoId) return ctx.contextoId;
   if (!ctx.contextoCodigo) return null;
   const [row] = await tx
@@ -558,11 +730,15 @@ async function resolverContexto(tx: Ejecutor, ctx: ContextoPromocion): Promise<s
     .from(schema.contextos)
     .where(eq(schema.contextos.codigo, ctx.contextoCodigo))
     .limit(1);
-  if (!row) throw new Error(`Pagadora/contexto no encontrado: ${ctx.contextoCodigo}`);
+  if (!row)
+    throw new Error(`Pagadora/contexto no encontrado: ${ctx.contextoCodigo}`);
   return row.id;
 }
 
-async function resolverPlaza(tx: Ejecutor, ctx: ContextoPromocion): Promise<string | null> {
+async function resolverPlaza(
+  tx: Ejecutor,
+  ctx: ContextoPromocion,
+): Promise<string | null> {
   if (ctx.plazaId) return ctx.plazaId;
   if (!ctx.plazaCodigo) return null;
   const [row] = await tx
@@ -662,7 +838,9 @@ async function upsertPersona(
 
   if (existente) {
     // Actualización parcial: nunca borrar datos existentes con null.
-    const set: Partial<typeof schema.personas.$inferInsert> = { updatedAt: new Date() };
+    const set: Partial<typeof schema.personas.$inferInsert> = {
+      updatedAt: new Date(),
+    };
     if (fila.curp) {
       set.curp = fila.curp;
       set.estadoIdentidad = "CONFIRMADA";
@@ -728,14 +906,22 @@ async function upsertRelacion(
 ): Promise<{ id: string; creada: boolean }> {
   // Un No. oficial identifica la relación por sí solo; sin él, pagadora + código original.
   const condiciones = contexto.noEmpleadoOficial
-    ? [eq(schema.relacionesLaborales.noEmpleadoOficial, contexto.noEmpleadoOficial)]
+    ? [
+        eq(
+          schema.relacionesLaborales.noEmpleadoOficial,
+          contexto.noEmpleadoOficial,
+        ),
+      ]
     : [
         eq(schema.relacionesLaborales.personaId, personaId),
         contexto.contextoId
           ? eq(schema.relacionesLaborales.contextoId, contexto.contextoId)
           : isNull(schema.relacionesLaborales.contextoId),
         noEmpleadoOriginal
-          ? eq(schema.relacionesLaborales.noEmpleadoOriginal, noEmpleadoOriginal)
+          ? eq(
+              schema.relacionesLaborales.noEmpleadoOriginal,
+              noEmpleadoOriginal,
+            )
           : isNull(schema.relacionesLaborales.noEmpleadoOriginal),
       ];
 
@@ -751,7 +937,9 @@ async function upsertRelacion(
     .limit(1);
 
   if (existente && existente.personaId !== personaId) {
-    throw new Error(`El No. empleado oficial ${contexto.noEmpleadoOficial} ya pertenece a otra persona`);
+    throw new Error(
+      `El No. empleado oficial ${contexto.noEmpleadoOficial} ya pertenece a otra persona`,
+    );
   }
 
   // Un número existente nunca se reasigna; solo se genera si la relación no tiene
@@ -760,9 +948,14 @@ async function upsertRelacion(
   const oficialFinal =
     contexto.noEmpleadoOficial ??
     existente?.oficial ??
-    (plazaFinalId && contexto.generar ? await contexto.generar(plazaFinalId, tx) : null);
+    (plazaFinalId && contexto.generar
+      ? await contexto.generar(plazaFinalId, tx)
+      : null);
 
   const datos = fila.datosLaborales;
+  // `estatusEmpleado` NO se actualiza en reimportaciones: es el estatus editable
+  // desde la Ficha 360 y una importación no debe pisar una edición manual. Solo
+  // se deriva del archivo al crear la relación.
   const set: Partial<typeof schema.relacionesLaborales.$inferInsert> = {
     estatusOperativo: datos.estatusOperativo,
     fuente: contexto.fuente,
@@ -779,6 +972,28 @@ async function upsertRelacion(
   if (datos.fechaAlta !== null) set.fechaAlta = datos.fechaAlta;
   if (datos.fechaBaja !== null) set.fechaBaja = datos.fechaBaja;
   if (datos.fechaReingreso !== null) set.fechaReingreso = datos.fechaReingreso;
+
+  // Layout IDSE: solo se escriben valores capturados; nunca se borran con null.
+  if (datos.folioAlta !== null) set.folioAlta = datos.folioAlta;
+  if (datos.fechaMovimientoAlta !== null)
+    set.fechaMovimientoAlta = datos.fechaMovimientoAlta;
+  if (datos.fechaModificacionSalario !== null) {
+    set.fechaModificacionSalario = datos.fechaModificacionSalario;
+  }
+  if (datos.nuevoSdi !== null) set.nuevoSdi = datos.nuevoSdi;
+  if (datos.folioModificacion !== null)
+    set.folioModificacion = datos.folioModificacion;
+  if (datos.fechaMovimientoModificacion !== null) {
+    set.fechaMovimientoModificacion = datos.fechaMovimientoModificacion;
+  }
+  if (datos.folioBaja !== null) set.folioBaja = datos.folioBaja;
+  if (datos.fechaMovimientoBaja !== null)
+    set.fechaMovimientoBaja = datos.fechaMovimientoBaja;
+  if (datos.sdiActual !== null) set.sdiActual = datos.sdiActual;
+  if (datos.folioReingreso !== null) set.folioReingreso = datos.folioReingreso;
+  if (datos.fechaMovimientoReingreso !== null) {
+    set.fechaMovimientoReingreso = datos.fechaMovimientoReingreso;
+  }
 
   if (existente) {
     await tx
@@ -798,6 +1013,7 @@ async function upsertRelacion(
       noEmpleadoOriginal,
       noEmpleadoOficial: oficialFinal,
       estatusOperativo: datos.estatusOperativo,
+      estatusEmpleado: mapearEstatusEmpleado(datos.estatusOperativo),
       fuente: contexto.fuente,
       sdi: datos.sdi,
       sdiIdse: datos.sdiIdse,
@@ -805,6 +1021,17 @@ async function upsertRelacion(
       fechaAlta: datos.fechaAlta,
       fechaBaja: datos.fechaBaja,
       fechaReingreso: datos.fechaReingreso,
+      folioAlta: datos.folioAlta,
+      fechaMovimientoAlta: datos.fechaMovimientoAlta,
+      fechaModificacionSalario: datos.fechaModificacionSalario,
+      nuevoSdi: datos.nuevoSdi,
+      folioModificacion: datos.folioModificacion,
+      fechaMovimientoModificacion: datos.fechaMovimientoModificacion,
+      folioBaja: datos.folioBaja,
+      fechaMovimientoBaja: datos.fechaMovimientoBaja,
+      sdiActual: datos.sdiActual,
+      folioReingreso: datos.folioReingreso,
+      fechaMovimientoReingreso: datos.fechaMovimientoReingreso,
     })
     .returning({ id: schema.relacionesLaborales.id });
 
@@ -831,7 +1058,9 @@ async function upsertDomicilio(
     )
     .limit(1);
 
-  const set: Partial<typeof schema.domicilios.$inferInsert> = { updatedAt: new Date() };
+  const set: Partial<typeof schema.domicilios.$inferInsert> = {
+    updatedAt: new Date(),
+  };
   if (domicilio.calle) set.calle = domicilio.calle;
   if (domicilio.numeroExterior) set.numeroExterior = domicilio.numeroExterior;
   if (domicilio.numeroInterior) set.numeroInterior = domicilio.numeroInterior;
@@ -842,7 +1071,10 @@ async function upsertDomicilio(
   if (domicilio.estado) set.estado = domicilio.estado;
 
   if (existente) {
-    await tx.update(schema.domicilios).set(set).where(eq(schema.domicilios.id, existente.id));
+    await tx
+      .update(schema.domicilios)
+      .set(set)
+      .where(eq(schema.domicilios.id, existente.id));
     return;
   }
 
@@ -858,7 +1090,9 @@ async function upsertDatosBancarios(
   personaId: string,
   datos: DatosBancariosSaneados,
 ): Promise<void> {
-  const set: Partial<typeof schema.datosBancarios.$inferInsert> = { updatedAt: new Date() };
+  const set: Partial<typeof schema.datosBancarios.$inferInsert> = {
+    updatedAt: new Date(),
+  };
   if (datos.banco) set.banco = datos.banco;
   if (datos.clabe) set.clabe = datos.clabe;
   if (datos.cuenta) set.cuenta = datos.cuenta;
@@ -879,9 +1113,12 @@ async function upsertDatosContacto(
   personaId: string,
   datos: DatosContactoSaneados,
 ): Promise<void> {
-  const set: Partial<typeof schema.datosContacto.$inferInsert> = { updatedAt: new Date() };
+  const set: Partial<typeof schema.datosContacto.$inferInsert> = {
+    updatedAt: new Date(),
+  };
   if (datos.telefonoPrincipal) set.telefonoPrincipal = datos.telefonoPrincipal;
-  if (datos.telefonoSecundario) set.telefonoSecundario = datos.telefonoSecundario;
+  if (datos.telefonoSecundario)
+    set.telefonoSecundario = datos.telefonoSecundario;
   if (datos.email) set.email = datos.email;
   if (datos.emailSecundario) set.emailSecundario = datos.emailSecundario;
 
@@ -914,7 +1151,10 @@ export async function promoverEmpleadoEn(
   const contextoId = await resolverContexto(tx, contexto);
   // Plaza del wizard (si se eligió) o la de la fila (columna PLAZA / CIUDAD).
   const plazaCodigo = contexto.plazaCodigo ?? fila.plazaCodigo ?? null;
-  const plazaId = await resolverPlaza(tx, { plazaId: contexto.plazaId, plazaCodigo });
+  const plazaId = await resolverPlaza(tx, {
+    plazaId: contexto.plazaId,
+    plazaCodigo,
+  });
   const distritoId =
     contexto.distritoId || contexto.distritoCodigo
       ? await resolverDistrito(tx, contexto, plazaId)
@@ -935,7 +1175,10 @@ export async function promoverEmpleadoEn(
 
   const { personaId, creada } = await upsertPersona(tx, fila);
 
-  const codigos = fila.codigosEmpleado.length > 0 ? fila.codigosEmpleado : [fila.noEmpleadoOriginal];
+  const codigos =
+    fila.codigosEmpleado.length > 0
+      ? fila.codigosEmpleado
+      : [fila.noEmpleadoOriginal];
   const relacionLaboralIds: string[] = [];
   let relacionesCreadas = 0;
   let relacionesActualizadas = 0;
@@ -955,8 +1198,10 @@ export async function promoverEmpleadoEn(
   }
 
   if (fila.domicilio) await upsertDomicilio(tx, personaId, fila.domicilio);
-  if (fila.datosBancarios) await upsertDatosBancarios(tx, personaId, fila.datosBancarios);
-  if (fila.datosContacto) await upsertDatosContacto(tx, personaId, fila.datosContacto);
+  if (fila.datosBancarios)
+    await upsertDatosBancarios(tx, personaId, fila.datosBancarios);
+  if (fila.datosContacto)
+    await upsertDatosContacto(tx, personaId, fila.datosContacto);
 
   return {
     personaId,
@@ -979,5 +1224,7 @@ export async function promoverEmpleado(
   // Import dinámico: mantener este módulo libre de `db` en tiempo de carga
   // permite reutilizar `construirFilaSaneada` en tests/UI sin abrir conexión.
   const { dbTransaccional } = await import("../db");
-  return dbTransaccional.transaction((tx) => promoverEmpleadoEn(tx, fila, contexto));
+  return dbTransaccional.transaction((tx) =>
+    promoverEmpleadoEn(tx, fila, contexto),
+  );
 }

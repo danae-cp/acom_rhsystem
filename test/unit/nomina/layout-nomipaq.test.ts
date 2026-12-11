@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { consolidarEmpleadoDesdeDatos } from "../../../lib/nomina/consolidar-empleado";
-import { construirLayoutNomipaq, esExportable, motivosNoExportable } from "../../../lib/nomina/layout-nomipaq";
-import { empleadoConErrores, empleadoIncompleto, empleadoPerfecto } from "./factories";
+import {
+  construirLayoutNomipaq,
+  encabezadosLayout,
+  esExportable,
+  motivosNoExportable,
+} from "../../../lib/nomina/layout-nomipaq";
+import {
+  empleadoConErrores,
+  empleadoIncompleto,
+  empleadoPerfecto,
+} from "./factories";
 
 describe("consolidarEmpleadoDesdeDatos", () => {
   it("consolida una fila por relación laboral", () => {
@@ -23,6 +32,50 @@ describe("construirLayoutNomipaq", () => {
     expect(fila.sdi_idse).toBe("450.00");
     expect(fila.no_empleado).toBe("115-00001");
     expect(fila.no_empleado_original).toBe("MEGE3COLT0149");
+  });
+
+  it("exporta los cuatro eventos IMSS desde los campos específicos de la relación", () => {
+    const entrada = empleadoPerfecto();
+    Object.assign(entrada.relacionesLaborales[0], {
+      folioAlta: "FOLIO-ALTA",
+      fechaMovimientoAlta: "2021-10-02",
+      fechaModificacionSalario: "2024-01-01",
+      nuevoSdi: "525.7500",
+      folioModificacion: "FOLIO-MOD",
+      fechaMovimientoModificacion: "2024-01-03",
+      fechaBaja: "2025-02-10",
+      folioBaja: "FOLIO-BAJA",
+      fechaMovimientoBaja: "2025-02-11",
+      sdiActual: "600.2500",
+      fechaReingreso: "2025-03-01",
+      folioReingreso: "FOLIO-REINGRESO",
+      fechaMovimientoReingreso: "2025-03-02",
+    });
+
+    const [empleado] = consolidarEmpleadoDesdeDatos(entrada);
+    const fila = construirLayoutNomipaq(empleado);
+
+    expect(fila).toMatchObject({
+      folio_alta: "FOLIO-ALTA",
+      fecha_movimiento_alta: "02/10/2021",
+      fecha_modificacion_salario: "01/01/2024",
+      nuevo_sdi: "525.75",
+      folio_modificacion_salario: "FOLIO-MOD",
+      fecha_movimiento_modificacion_salario: "03/01/2024",
+      folio_baja: "FOLIO-BAJA",
+      fecha_movimiento_baja: "11/02/2025",
+      sdi_reingreso: "600.25",
+      folio_reingreso: "FOLIO-REINGRESO",
+      fecha_movimiento_reingreso: "02/03/2025",
+    });
+    expect(
+      encabezadosLayout().filter((encabezado) => encabezado === "FOLIO"),
+    ).toHaveLength(4);
+    expect(
+      encabezadosLayout().filter(
+        (encabezado) => encabezado === "FECHA MOVIMIENTO",
+      ),
+    ).toHaveLength(4);
   });
 });
 

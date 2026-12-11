@@ -1,5 +1,7 @@
-import { asc, eq } from "drizzle-orm";
+import { asc, desc, eq } from "drizzle-orm";
 import { db, schema } from "../db";
+import type { EstatusEmpleado } from "../nomina/estatus-empleado";
+import type { RegistroNomina } from "../nomina/tipos";
 
 /**
  * Consulta de la ficha 360 de una persona: identidad, relaciones laborales,
@@ -27,6 +29,7 @@ export interface Ficha360Relacion {
   noEmpleadoOficial: string | null;
   noEmpleadoOriginal: string | null;
   estatus: string;
+  estatusEmpleado: EstatusEmpleado;
   pagadora: string | null;
   plaza: string | null;
   distrito: string | null;
@@ -70,9 +73,12 @@ export interface Ficha360 {
   banco: Ficha360Banco | null;
   contacto: Ficha360Contacto | null;
   domicilios: Ficha360Domicilio[];
+  nomina: RegistroNomina[];
 }
 
-export async function obtenerFicha360(personaId: string): Promise<Ficha360 | null> {
+export async function obtenerFicha360(
+  personaId: string,
+): Promise<Ficha360 | null> {
   const [persona] = await db
     .select({
       id: schema.personas.id,
@@ -94,65 +100,91 @@ export async function obtenerFicha360(personaId: string): Promise<Ficha360 | nul
 
   if (!persona) return null;
 
-  const [relaciones, bancos, contactos, domicilios] = await Promise.all([
-    db
-      .select({
-        id: schema.relacionesLaborales.id,
-        noEmpleadoOficial: schema.relacionesLaborales.noEmpleadoOficial,
-        noEmpleadoOriginal: schema.relacionesLaborales.noEmpleadoOriginal,
-        estatus: schema.relacionesLaborales.estatusOperativo,
-        pagadora: schema.contextos.codigo,
-        plaza: schema.plazas.codigo,
-        distrito: schema.distritos.nombre,
-        puesto: schema.relacionesLaborales.puesto,
-        sdi: schema.relacionesLaborales.sdi,
-        sdiIdse: schema.relacionesLaborales.sdiIdse,
-        fechaAlta: schema.relacionesLaborales.fechaAlta,
-        fechaBaja: schema.relacionesLaborales.fechaBaja,
-        fechaReingreso: schema.relacionesLaborales.fechaReingreso,
-        fuente: schema.relacionesLaborales.fuente,
-      })
-      .from(schema.relacionesLaborales)
-      .leftJoin(schema.contextos, eq(schema.relacionesLaborales.contextoId, schema.contextos.id))
-      .leftJoin(schema.plazas, eq(schema.relacionesLaborales.plazaId, schema.plazas.id))
-      .leftJoin(schema.distritos, eq(schema.relacionesLaborales.distritoId, schema.distritos.id))
-      .where(eq(schema.relacionesLaborales.personaId, personaId))
-      .orderBy(asc(schema.relacionesLaborales.createdAt)),
-    db
-      .select({
-        banco: schema.datosBancarios.banco,
-        clabe: schema.datosBancarios.clabe,
-        cuenta: schema.datosBancarios.cuenta,
-      })
-      .from(schema.datosBancarios)
-      .where(eq(schema.datosBancarios.personaId, personaId))
-      .limit(1),
-    db
-      .select({
-        telefonoPrincipal: schema.datosContacto.telefonoPrincipal,
-        telefonoSecundario: schema.datosContacto.telefonoSecundario,
-        email: schema.datosContacto.email,
-        emailSecundario: schema.datosContacto.emailSecundario,
-      })
-      .from(schema.datosContacto)
-      .where(eq(schema.datosContacto.personaId, personaId))
-      .limit(1),
-    db
-      .select({
-        tipo: schema.domicilios.tipo,
-        calle: schema.domicilios.calle,
-        numeroExterior: schema.domicilios.numeroExterior,
-        numeroInterior: schema.domicilios.numeroInterior,
-        colonia: schema.domicilios.colonia,
-        codigoPostal: schema.domicilios.codigoPostal,
-        ciudad: schema.domicilios.ciudad,
-        municipio: schema.domicilios.municipio,
-        estado: schema.domicilios.estado,
-      })
-      .from(schema.domicilios)
-      .where(eq(schema.domicilios.personaId, personaId))
-      .orderBy(asc(schema.domicilios.tipo)),
-  ]);
+  const [relaciones, bancos, contactos, domicilios, nominaRows] =
+    await Promise.all([
+      db
+        .select({
+          id: schema.relacionesLaborales.id,
+          noEmpleadoOficial: schema.relacionesLaborales.noEmpleadoOficial,
+          noEmpleadoOriginal: schema.relacionesLaborales.noEmpleadoOriginal,
+          estatus: schema.relacionesLaborales.estatusOperativo,
+          estatusEmpleado: schema.relacionesLaborales.estatusEmpleado,
+          pagadora: schema.contextos.codigo,
+          plaza: schema.plazas.codigo,
+          distrito: schema.distritos.nombre,
+          puesto: schema.relacionesLaborales.puesto,
+          sdi: schema.relacionesLaborales.sdi,
+          sdiIdse: schema.relacionesLaborales.sdiIdse,
+          fechaAlta: schema.relacionesLaborales.fechaAlta,
+          fechaBaja: schema.relacionesLaborales.fechaBaja,
+          fechaReingreso: schema.relacionesLaborales.fechaReingreso,
+          fuente: schema.relacionesLaborales.fuente,
+        })
+        .from(schema.relacionesLaborales)
+        .leftJoin(
+          schema.contextos,
+          eq(schema.relacionesLaborales.contextoId, schema.contextos.id),
+        )
+        .leftJoin(
+          schema.plazas,
+          eq(schema.relacionesLaborales.plazaId, schema.plazas.id),
+        )
+        .leftJoin(
+          schema.distritos,
+          eq(schema.relacionesLaborales.distritoId, schema.distritos.id),
+        )
+        .where(eq(schema.relacionesLaborales.personaId, personaId))
+        .orderBy(asc(schema.relacionesLaborales.createdAt)),
+      db
+        .select({
+          banco: schema.datosBancarios.banco,
+          clabe: schema.datosBancarios.clabe,
+          cuenta: schema.datosBancarios.cuenta,
+        })
+        .from(schema.datosBancarios)
+        .where(eq(schema.datosBancarios.personaId, personaId))
+        .limit(1),
+      db
+        .select({
+          telefonoPrincipal: schema.datosContacto.telefonoPrincipal,
+          telefonoSecundario: schema.datosContacto.telefonoSecundario,
+          email: schema.datosContacto.email,
+          emailSecundario: schema.datosContacto.emailSecundario,
+        })
+        .from(schema.datosContacto)
+        .where(eq(schema.datosContacto.personaId, personaId))
+        .limit(1),
+      db
+        .select({
+          tipo: schema.domicilios.tipo,
+          calle: schema.domicilios.calle,
+          numeroExterior: schema.domicilios.numeroExterior,
+          numeroInterior: schema.domicilios.numeroInterior,
+          colonia: schema.domicilios.colonia,
+          codigoPostal: schema.domicilios.codigoPostal,
+          ciudad: schema.domicilios.ciudad,
+          municipio: schema.domicilios.municipio,
+          estado: schema.domicilios.estado,
+        })
+        .from(schema.domicilios)
+        .where(eq(schema.domicilios.personaId, personaId))
+        .orderBy(asc(schema.domicilios.tipo)),
+      db
+        .select({ registro: schema.nominaRegistros })
+        .from(schema.nominaRegistros)
+        .innerJoin(
+          schema.relacionesLaborales,
+          eq(
+            schema.nominaRegistros.relacionLaboralId,
+            schema.relacionesLaborales.id,
+          ),
+        )
+        .where(eq(schema.relacionesLaborales.personaId, personaId))
+        .orderBy(
+          desc(schema.nominaRegistros.periodoDe),
+          desc(schema.nominaRegistros.periodoA),
+        ),
+    ]);
 
   return {
     persona,
@@ -160,5 +192,6 @@ export async function obtenerFicha360(personaId: string): Promise<Ficha360 | nul
     banco: bancos[0] ?? null,
     contacto: contactos[0] ?? null,
     domicilios,
+    nomina: nominaRows.map((fila) => fila.registro),
   };
 }

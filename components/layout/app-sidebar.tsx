@@ -10,10 +10,15 @@ import {
   Upload,
   UserCog,
   Users,
+  WalletCards,
   type LucideIcon,
 } from "lucide-react";
 import { cerrarSesion } from "@/lib/auth/actions";
-import { ETIQUETA_ROL, puedeAcceder, type RolUsuario } from "@/lib/auth/permisos";
+import {
+  ETIQUETA_ROL,
+  puedeAcceder,
+  type RolUsuario,
+} from "@/lib/auth/permisos";
 import { cn } from "@/lib/utils";
 
 interface ItemNavegacion {
@@ -26,6 +31,7 @@ const NAVEGACION: ItemNavegacion[] = [
   { href: "/", etiqueta: "Dashboard", icono: LayoutDashboard },
   { href: "/importar", etiqueta: "Importar", icono: Upload },
   { href: "/empleados", etiqueta: "Empleados", icono: Users },
+  { href: "/nomina", etiqueta: "Nómina", icono: WalletCards },
   { href: "/revision", etiqueta: "Revisión", icono: ShieldAlert },
   { href: "/exportar", etiqueta: "Exportar", icono: FileDown },
   { href: "/admin/usuarios", etiqueta: "Usuarios", icono: UserCog },
@@ -39,15 +45,20 @@ interface UsuarioSidebar {
 
 export function AppSidebar({ usuario }: { usuario: UsuarioSidebar }) {
   const pathname = usePathname();
-  const activo = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
-  const items = NAVEGACION.filter((item) => puedeAcceder(usuario.rol, item.href));
+  const activo = (href: string) =>
+    href === "/" ? pathname === "/" : pathname.startsWith(href);
+  const items = NAVEGACION.filter((item) =>
+    puedeAcceder(usuario.rol, item.href),
+  );
 
   return (
     <>
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-zinc-800 bg-zinc-950 md:flex">
         <div className="flex h-16 items-center gap-3 border-b border-zinc-800 px-6">
           <span aria-hidden className="h-3 w-3 rounded-sm bg-red-500" />
-          <span className="text-sm font-semibold tracking-tight text-white">Nomipaq Hub</span>
+          <span className="text-sm font-semibold tracking-tight text-white">
+            Nomipaq Hub
+          </span>
         </div>
 
         <nav aria-label="Principal" className="flex-1 space-y-1 p-3">
@@ -63,7 +74,12 @@ export function AppSidebar({ usuario }: { usuario: UsuarioSidebar }) {
                   : "text-zinc-400 hover:bg-zinc-900/60 hover:text-white",
               )}
             >
-              <Icono className={cn("h-4 w-4", activo(href) ? "text-sky-400" : "text-zinc-500")} />
+              <Icono
+                className={cn(
+                  "h-4 w-4",
+                  activo(href) ? "text-sky-400" : "text-zinc-500",
+                )}
+              />
               {etiqueta}
             </Link>
           ))}
@@ -71,10 +87,16 @@ export function AppSidebar({ usuario }: { usuario: UsuarioSidebar }) {
 
         <div className="border-t border-zinc-800 px-4 py-4">
           <div className="mb-3 space-y-0.5">
-            <p className="truncate text-xs font-medium text-white" title={usuario.nombre}>
+            <p
+              className="truncate text-xs font-medium text-white"
+              title={usuario.nombre}
+            >
               {usuario.nombre}
             </p>
-            <p className="truncate text-[11px] text-zinc-500" title={usuario.email}>
+            <p
+              className="truncate text-[11px] text-zinc-500"
+              title={usuario.email}
+            >
               {usuario.email}
             </p>
             <p className="text-[10px] uppercase tracking-[0.18em] text-sky-400">

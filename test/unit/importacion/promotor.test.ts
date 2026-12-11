@@ -3,6 +3,7 @@ import type { HojaLeida } from "../../../lib/importacion/parser-xlsx";
 import {
   construirFilaSaneada,
   dividirNombreCompleto,
+  fechaAltaMasAntigua,
   normalizarMonto,
   normalizarNombre,
 } from "../../../lib/importacion/promotor";
@@ -83,7 +84,9 @@ describe("dividirNombreCompleto", () => {
 
 describe("normalizarNombre / normalizarMonto", () => {
   it("ordena los tokens del nombre para comparación de identidad", () => {
-    expect(normalizarNombre("Martínez Álvarez Alexis Jair")).toBe("ALEXIS ALVAREZ JAIR MARTINEZ");
+    expect(normalizarNombre("Martínez Álvarez Alexis Jair")).toBe(
+      "ALEXIS ALVAREZ JAIR MARTINEZ",
+    );
   });
 
   it("normaliza montos a 4 decimales", () => {
@@ -190,8 +193,22 @@ describe("construirFilaSaneada", () => {
     // El usuario decide que "CUENTA BANCO" es la cuenta (no la CLABE).
     const fila = construirFilaSaneada(
       hoja,
-      ["MARTINEZ ALVAREZ ALEXIS JAIR", "MAAA960510HCMRLL06", "MAAA9605108F2", "52139600838", "1234567890"],
-      { mapeo: { 0: "nombre_completo", 1: "curp", 2: "rfc", 3: "nss", 4: "cuenta" } },
+      [
+        "MARTINEZ ALVAREZ ALEXIS JAIR",
+        "MAAA960510HCMRLL06",
+        "MAAA9605108F2",
+        "52139600838",
+        "1234567890",
+      ],
+      {
+        mapeo: {
+          0: "nombre_completo",
+          1: "curp",
+          2: "rfc",
+          3: "nss",
+          4: "cuenta",
+        },
+      },
     );
 
     expect(fila.errores).toEqual([]);
@@ -219,5 +236,73 @@ describe("construirFilaSaneada", () => {
     };
     const fila = construirFilaSaneada(hoja, ["PEREZ LOPEZ ANA", "52139600838"]);
     expect(fila.errores.join(" ")).toContain("identidad:sin_llave");
+  });
+});
+
+describe("antigüedad real (regla de oro)", () => {
+  it("elige la más antigua entre Megon, Intela y Anaya; Vizcaya no participa", () => {
+    const hoja: HojaLeida = {
+      nombre: "PAGADORAS",
+      encabezados: [
+        "NOMBRE COMPLETO",
+        "USUARIO",
+        "NSS",
+        "RFC",
+        "CURP",
+        "FECHA ALTA",
+        "FECHA ALTA MEGON",
+        "FECHA ALTA INTELA",
+        "FECHA ALTA ANAYA",
+        "FECHA ALTA VIZCAYA",
+      ],
+      filas: [],
+    };
+    const fila = construirFilaSaneada(hoja, [
+      "MARTINEZ ALVAREZ ALEXIS JAIR",
+      "MEGE3COLT0149",
+      "52139600838",
+      "MAAA9605108F2",
+      "MAAA960510HCMRLL06",
+      "01/10/2024", // pagadora actual (Anaya)
+      "15/03/2019", // Megon
+      "01/06/2021", // Intela
+      "20/11/2018", // Anaya histórica
+      "05/02/2017", // Vizcaya: se captura, pero no participa en la regla final
+    ]);
+
+    expect(fila.errores).toEqual([]);
+    expect(fila.datosLaborales.fechaAlta).toBe("2018-11-20");
+  });
+
+  it("usa la fecha genérica solo como respaldo sin fechas de esas pagadoras", () => {
+    const hoja: HojaLeida = {
+      nombre: "RESPALDO",
+      encabezados: [
+        "NOMBRE COMPLETO",
+        "CURP",
+        "RFC",
+        "NSS",
+        "FECHA ALTA",
+        "FECHA ALTA VIZCAYA",
+      ],
+      filas: [],
+    };
+    const fila = construirFilaSaneada(hoja, [
+      "MARTINEZ ALVAREZ ALEXIS JAIR",
+      "MAAA960510HCMRLL06",
+      "MAAA9605108F2",
+      "52139600838",
+      "01/10/2021",
+      "05/02/2017",
+    ]);
+
+    expect(fila.datosLaborales.fechaAlta).toBe("2021-10-01");
+  });
+
+  it("ignora fechas inválidas y toma la más antigua válida", () => {
+    expect(
+      fechaAltaMasAntigua(["NO ES FECHA", "2020-05-01", "2018-01-15"]),
+    ).toBe("2018-01-15");
+    expect(fechaAltaMasAntigua([null, undefined, ""])).toBeNull();
   });
 });

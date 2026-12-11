@@ -23,6 +23,34 @@ export interface LibroLeido {
   hojas: HojaLeida[];
 }
 
+/**
+ * Hoja con valores crudos: los números siguen siendo números y las fechas
+ * (con `cellDates: true`) llegan como `Date`. Se usa para archivos donde la
+ * ambigüedad de `MM/DD` vs `DD/MM` importa, como el desglose de nómina.
+ */
+export interface HojaCruda {
+  nombre: string;
+  encabezados: unknown[];
+  filas: unknown[][];
+}
+
+export function leerXlsxCrudo(data: Buffer): HojaCruda[] {
+  const wb = XLSX.read(data, { type: "buffer", cellDates: true });
+  return wb.SheetNames.map((nombre) => {
+    const filas = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[nombre], {
+      header: 1,
+      raw: true,
+      defval: null,
+      blankrows: false,
+    });
+    return {
+      nombre,
+      encabezados: filas[0] ?? [],
+      filas: filas.slice(1),
+    };
+  });
+}
+
 export function leerLibroXlsx(data: Buffer): XLSX.WorkBook {
   return XLSX.read(data, { type: "buffer", cellText: true, cellDates: false });
 }

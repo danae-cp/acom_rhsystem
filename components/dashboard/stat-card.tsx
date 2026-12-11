@@ -12,17 +12,29 @@ const TONOS: Record<TonoEstadistica, { valor: string; borde: string }> = {
 
 interface StatCardProps {
   etiqueta: string;
-  valor: number;
+  valor: number | string;
   detalle?: string;
   tono?: TonoEstadistica;
 }
 
-export function StatCard({ etiqueta, valor, detalle, tono = "neutral" }: StatCardProps) {
+export function StatCard({
+  etiqueta,
+  valor,
+  detalle,
+  tono = "neutral",
+}: StatCardProps) {
   return (
     <Card className={cn("border-l-2 p-5", TONOS[tono].borde)}>
-      <p className="text-xs font-medium uppercase tracking-wider text-zinc-500">{etiqueta}</p>
-      <p className={cn("mt-3 text-3xl font-semibold tabular-nums", TONOS[tono].valor)}>
-        {valor.toLocaleString("es-MX")}
+      <p className="text-xs font-medium uppercase tracking-wider text-zinc-500">
+        {etiqueta}
+      </p>
+      <p
+        className={cn(
+          "mt-3 text-3xl font-semibold tabular-nums",
+          TONOS[tono].valor,
+        )}
+      >
+        {typeof valor === "number" ? valor.toLocaleString("es-MX") : valor}
       </p>
       {detalle && <p className="mt-1 text-xs text-zinc-400">{detalle}</p>}
     </Card>

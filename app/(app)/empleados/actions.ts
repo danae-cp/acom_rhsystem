@@ -11,6 +11,8 @@ import {
   LINEA_NO_EMPLEADO_POR_DEFECTO,
   siguienteNoEmpleadoOficial,
 } from "@/lib/nomina/asignacion-no-empleado";
+import { ETIQUETA_ESTATUS_EMPLEADO } from "@/lib/nomina/estatus-empleado";
+import { actualizarEstatusEmpleadoSchema } from "@/lib/nomina/esquemas";
 
 /**
  * Acciones de edición en línea de `/empleados` (Fase 4.6).
@@ -34,7 +36,10 @@ export async function actualizarSdiRelacion(input: {
 }): Promise<RespuestaEmpleado> {
   const usuario = await usuarioConRol(ROLES_ESCRITURA);
   if (!usuario) {
-    return { ok: false, error: "No autorizado. Se requiere rol ADMIN o CAPTURISTA." };
+    return {
+      ok: false,
+      error: "No autorizado. Se requiere rol ADMIN o CAPTURISTA.",
+    };
   }
 
   const texto = (input.sdi ?? "").trim();
@@ -43,7 +48,10 @@ export async function actualizarSdiRelacion(input: {
   if (texto !== "") {
     valor = normalizarMonto(texto);
     if (valor === null || Number(valor) < 0) {
-      return { ok: false, error: "SDI inválido: captura un número mayor o igual a 0." };
+      return {
+        ok: false,
+        error: "SDI inválido: captura un número mayor o igual a 0.",
+      };
     }
   }
 
@@ -53,7 +61,8 @@ export async function actualizarSdiRelacion(input: {
     .where(eq(schema.relacionesLaborales.id, input.relacionId))
     .returning({ id: schema.relacionesLaborales.id });
 
-  if (!actualizada) return { ok: false, error: "La relación laboral ya no existe." };
+  if (!actualizada)
+    return { ok: false, error: "La relación laboral ya no existe." };
 
   await registrarEventoAuditoria({
     evento: "EDICION_SDI",
@@ -70,13 +79,73 @@ export async function actualizarSdiRelacion(input: {
   };
 }
 
+/**
+ * Cambia el estatus editable del empleado (Ficha 360).
+ *
+ * Solo acepta los cuatro valores del dominio; cualquier otro texto se rechaza
+ * antes de consultar o escribir en la base de datos.
+ */
+export async function actualizarEstatusEmpleado(input: {
+  relacionId: string;
+  estatus: string;
+}): Promise<RespuestaEmpleado> {
+  const usuario = await usuarioConRol(ROLES_ESCRITURA);
+  if (!usuario) {
+    return {
+      ok: false,
+      error: "No autorizado. Se requiere rol ADMIN o CAPTURISTA.",
+    };
+  }
+
+  const validacion = actualizarEstatusEmpleadoSchema.safeParse(input);
+  if (!validacion.success) {
+    return {
+      ok: false,
+      error:
+        validacion.error.issues[0]?.message ??
+        "Estatus o relación laboral inválidos.",
+    };
+  }
+
+  const { relacionId, estatus } = validacion.data;
+
+  const [actualizada] = await db
+    .update(schema.relacionesLaborales)
+    .set({ estatusEmpleado: estatus, updatedAt: new Date() })
+    .where(eq(schema.relacionesLaborales.id, relacionId))
+    .returning({
+      id: schema.relacionesLaborales.id,
+      estatusEmpleado: schema.relacionesLaborales.estatusEmpleado,
+    });
+
+  if (!actualizada)
+    return { ok: false, error: "La relación laboral ya no existe." };
+
+  await registrarEventoAuditoria({
+    evento: "CAMBIO_ESTATUS_EMPLEADO",
+    email: usuario.email,
+    usuarioId: usuario.id,
+    detalle: `relacion=${relacionId}; estatus=${estatus}`,
+  });
+
+  revalidatePath("/", "layout");
+
+  return {
+    ok: true,
+    mensaje: `Estatus actualizado a ${ETIQUETA_ESTATUS_EMPLEADO[estatus]}`,
+  };
+}
+
 export async function actualizarPlazaRelacion(input: {
   relacionId: string;
   plazaCodigo: string | null;
 }): Promise<RespuestaEmpleado> {
   const usuario = await usuarioConRol(ROLES_ESCRITURA);
   if (!usuario) {
-    return { ok: false, error: "No autorizado. Se requiere rol ADMIN o CAPTURISTA." };
+    return {
+      ok: false,
+      error: "No autorizado. Se requiere rol ADMIN o CAPTURISTA.",
+    };
   }
 
   const plazaCodigo = (input.plazaCodigo ?? "").trim().toUpperCase() || null;
@@ -101,7 +170,8 @@ export async function actualizarPlazaRelacion(input: {
           .from(schema.plazas)
           .where(eq(schema.plazas.codigo, plazaCodigo))
           .limit(1);
-        if (!plaza) throw new Error(`La plaza ${plazaCodigo} no existe en el catálogo.`);
+        if (!plaza)
+          throw new Error(`La plaza ${plazaCodigo} no existe en el catálogo.`);
         plazaId = plaza.id;
       }
 
@@ -141,7 +211,10 @@ export async function actualizarPlazaRelacion(input: {
   } catch (error) {
     return {
       ok: false,
-      error: error instanceof Error ? error.message : "No se pudo actualizar la plaza.",
+      error:
+        error instanceof Error
+          ? error.message
+          : "No se pudo actualizar la plaza.",
     };
   }
 }

@@ -5,6 +5,7 @@ import {
   integer,
   jsonb,
   numeric,
+  pgEnum,
   pgTable,
   smallint,
   text,
@@ -15,6 +16,7 @@ import {
 } from "drizzle-orm/pg-core";
 import type { RolUsuario } from "../auth/permisos";
 import type { FilaSaneada } from "../importacion/promotor";
+import { ESTATUS_EMPLEADO } from "../nomina/estatus-empleado";
 
 /**
  * ============================================================
@@ -50,7 +52,9 @@ export const contextos = pgTable("contextos", {
   razonSocial: text("razon_social"),
   rfcPagadora: varchar("rfc_pagadora", { length: 13 }),
   activo: boolean("activo").notNull().default(true),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
 });
 
 /** Plazas: ubicación operativa (COLIMA, LEON, GDL, TEPIC...). */
@@ -142,8 +146,12 @@ export const personas = pgTable(
       onDelete: "set null",
     }),
 
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
   },
   (t) => [
     // Índices de soporte a la cascada de identidad (ADR-004).
@@ -175,10 +183,17 @@ export const usuarios = pgTable(
     activo: boolean("activo").notNull().default(true),
     passwordHash: text("password_hash").notNull(),
     ultimoAcceso: timestamp("ultimo_acceso", { withTimezone: true }),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
   },
-  (t) => [index("usuarios_rol_idx").on(t.rol), index("usuarios_activo_idx").on(t.activo)],
+  (t) => [
+    index("usuarios_rol_idx").on(t.rol),
+    index("usuarios_activo_idx").on(t.activo),
+  ],
 );
 
 /**
@@ -189,7 +204,9 @@ export const sesionesAuditoria = pgTable(
   "sesiones_auditoria",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    usuarioId: uuid("usuario_id").references(() => usuarios.id, { onDelete: "set null" }),
+    usuarioId: uuid("usuario_id").references(() => usuarios.id, {
+      onDelete: "set null",
+    }),
     email: varchar("email", { length: 254 }).notNull(),
     // LOGIN | LOGOUT | LOGIN_FALLIDO | LOGIN_BLOQUEADO | ALTA_USUARIO |
     // IMPORTACION | EDICION_SDI | ASIGNACION_PLAZA | REVISION_RESUELTA | ...
@@ -198,7 +215,9 @@ export const sesionesAuditoria = pgTable(
     ip: text("ip"),
     userAgent: text("user_agent"),
     detalle: text("detalle"),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
   },
   (t) => [
     index("sesiones_auditoria_usuario_idx").on(t.usuarioId, t.createdAt),
@@ -211,6 +230,9 @@ export const sesionesAuditoria = pgTable(
 // RELACIÓN LABORAL (vínculo persona <-> pagadora/plaza)
 // ---------------------------------------------------------------------------
 
+/** Estatus editable del empleado (Ficha 360 / control de registros). */
+export const estatusEmpleadoEnum = pgEnum("estatus_empleado", ESTATUS_EMPLEADO);
+
 export const relacionesLaborales = pgTable(
   "relaciones_laborales",
   {
@@ -222,7 +244,9 @@ export const relacionesLaborales = pgTable(
     contextoId: uuid("contexto_id").references(() => contextos.id, {
       onDelete: "set null",
     }),
-    plazaId: uuid("plaza_id").references(() => plazas.id, { onDelete: "set null" }),
+    plazaId: uuid("plaza_id").references(() => plazas.id, {
+      onDelete: "set null",
+    }),
     distritoId: uuid("distrito_id").references(() => distritos.id, {
       onDelete: "set null",
     }),
@@ -243,18 +267,158 @@ export const relacionesLaborales = pgTable(
     fechaReingreso: date("fecha_reingreso"),
 
     // Estatus operativo (catálogo cerrado: ACTIVO, ESPERA_AUDITORIA, ...).
-    estatusOperativo: text("estatus_operativo").notNull().default("ESPERA_AUDITORIA"),
+    estatusOperativo: text("estatus_operativo")
+      .notNull()
+      .default("ESPERA_AUDITORIA"),
+    // Estatus editable y acotado a los cuatro valores operativos de la Ficha 360.
+    estatusEmpleado: estatusEmpleadoEnum("estatus_empleado")
+      .notNull()
+      .default("INACTIVO"),
+
+    // Movimientos IDSE / layout Nomipaq. Se conservan como datos de captura
+    // además del ledger append-only `movimientos_imss`.
+    folioAlta: varchar("folio_alta", { length: 64 }),
+    fechaMovimientoAlta: date("fecha_movimiento_alta"),
+    fechaModificacionSalario: date("fecha_modificacion_salario"),
+    nuevoSdi: numeric("nuevo_sdi", { precision: 12, scale: 4 }),
+    folioModificacion: varchar("folio_modificacion", { length: 64 }),
+    fechaMovimientoModificacion: date("fecha_movimiento_modificacion"),
+    folioBaja: varchar("folio_baja", { length: 64 }),
+    fechaMovimientoBaja: date("fecha_movimiento_baja"),
+    sdiActual: numeric("sdi_actual", { precision: 12, scale: 4 }),
+    folioReingreso: varchar("folio_reingreso", { length: 64 }),
+    fechaMovimientoReingreso: date("fecha_movimiento_reingreso"),
+
     // Fuente de origen (megon_ingreso_cliente, anaya_ingreso, ...).
     fuente: text("fuente"),
 
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
   },
   (t) => [
     index("relaciones_persona_idx").on(t.personaId),
     index("relaciones_contexto_idx").on(t.contextoId),
     index("relaciones_plaza_idx").on(t.plazaId),
     index("relaciones_no_empleado_original_idx").on(t.noEmpleadoOriginal),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// NÓMINA (registros por periodo, importados desde el desglose de nómina)
+// ---------------------------------------------------------------------------
+
+/**
+ * Un registro de nómina por relación laboral y periodo.
+ *
+ * Los campos replican exactamente las columnas del desglose operativo de
+ * Nomipaq. No se agregan columnas de identidad: la relación laboral se resuelve
+ * al importar (RFC / NSS / nombre) y queda como llave foránea.
+ */
+export const nominaRegistros = pgTable(
+  "nomina_registros",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    relacionLaboralId: uuid("relacion_laboral_id")
+      .notNull()
+      .references(() => relacionesLaborales.id, { onDelete: "cascade" }),
+    periodoDe: date("periodo_de").notNull(),
+    periodoA: date("periodo_a").notNull(),
+    periodicidadPago: varchar("periodicidad_pago", { length: 30 }).notNull(),
+    diasPagados: numeric("dias_pagados", { precision: 8, scale: 2 })
+      .notNull()
+      .default("0"),
+    nDf: numeric("n_df", { precision: 8, scale: 2 }).notNull().default("0"),
+    nDt: numeric("n_dt", { precision: 8, scale: 2 }).notNull().default("0"),
+    nFaltas: numeric("n_faltas", { precision: 8, scale: 2 })
+      .notNull()
+      .default("0"),
+    salarioReal: numeric("salario_real", { precision: 14, scale: 4 })
+      .notNull()
+      .default("0"),
+    descansoTrabajado: numeric("descanso_trabajado", {
+      precision: 14,
+      scale: 4,
+    })
+      .notNull()
+      .default("0"),
+    diaFestivo: numeric("dia_festivo", { precision: 14, scale: 4 })
+      .notNull()
+      .default("0"),
+    rally: numeric("rally", { precision: 14, scale: 4 }).notNull().default("0"),
+    ventas: numeric("ventas", { precision: 14, scale: 4 })
+      .notNull()
+      .default("0"),
+    bonoTpQiora: numeric("bono_tp_qiora", { precision: 14, scale: 4 })
+      .notNull()
+      .default("0"),
+    referido: numeric("referido", { precision: 14, scale: 4 })
+      .notNull()
+      .default("0"),
+    totalPercepcion: numeric("total_percepcion", { precision: 14, scale: 4 })
+      .notNull()
+      .default("0"),
+    sd: numeric("sd", { precision: 14, scale: 4 }).notNull().default("0"),
+    faltas: numeric("faltas", { precision: 14, scale: 4 })
+      .notNull()
+      .default("0"),
+    medioDia: numeric("medio_dia", { precision: 14, scale: 4 })
+      .notNull()
+      .default("0"),
+    incapacidadEnfermedad: numeric("incapacidad_enfermedad", {
+      precision: 14,
+      scale: 4,
+    })
+      .notNull()
+      .default("0"),
+    incapacidadAccidente: numeric("incapacidad_accidente", {
+      precision: 14,
+      scale: 4,
+    })
+      .notNull()
+      .default("0"),
+    infonavit: numeric("infonavit", { precision: 14, scale: 4 })
+      .notNull()
+      .default("0"),
+    ajusteInfonavit: numeric("ajuste_infonavit", { precision: 14, scale: 4 })
+      .notNull()
+      .default("0"),
+    fonacot: numeric("fonacot", { precision: 14, scale: 4 })
+      .notNull()
+      .default("0"),
+    prontoPago: numeric("pronto_pago", { precision: 14, scale: 4 })
+      .notNull()
+      .default("0"),
+    herramienta: numeric("herramienta", { precision: 14, scale: 4 })
+      .notNull()
+      .default("0"),
+    vehiculo: numeric("vehiculo", { precision: 14, scale: 4 })
+      .notNull()
+      .default("0"),
+    almacen: numeric("almacen", { precision: 14, scale: 4 })
+      .notNull()
+      .default("0"),
+    prestamos: numeric("prestamos", { precision: 14, scale: 4 })
+      .notNull()
+      .default("0"),
+    totalDeduccion: numeric("total_deduccion", { precision: 14, scale: 4 })
+      .notNull()
+      .default("0"),
+    total: numeric("total", { precision: 14, scale: 4 }).notNull().default("0"),
+  },
+  (t) => [
+    index("nomina_registros_relacion_idx").on(t.relacionLaboralId),
+    index("nomina_registros_periodo_idx").on(t.periodoDe, t.periodoA),
+    // Una relación laboral solo tiene un registro por periodo. La reimportación
+    // actualiza los importes mediante UPSERT en lugar de duplicar la nómina.
+    uniqueIndex("nomina_registros_relacion_periodo_uq").on(
+      t.relacionLaboralId,
+      t.periodoDe,
+      t.periodoA,
+    ),
   ],
 );
 
@@ -282,8 +446,12 @@ export const registrosRevision = pgTable(
     /** JSON array con los códigos de error que impidieron la importación. */
     motivos: text("motivos").notNull(),
     resuelto: boolean("resuelto").notNull().default(false),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
   },
   (t) => [
     uniqueIndex("registros_revision_lote_fila_uq").on(t.lote, t.filaOrigen),
@@ -305,8 +473,12 @@ export const datosContacto = pgTable("datos_contacto", {
   telefonoSecundario: varchar("telefono_secundario", { length: 20 }),
   email: varchar("email", { length: 254 }),
   emailSecundario: varchar("email_secundario", { length: 254 }),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
 });
 
 // ---------------------------------------------------------------------------
@@ -331,8 +503,12 @@ export const domicilios = pgTable(
     ciudad: text("ciudad"),
     municipio: text("municipio"),
     estado: text("estado"),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
   },
   (t) => [
     index("domicilios_persona_idx").on(t.personaId),
@@ -355,8 +531,12 @@ export const datosBancarios = pgTable("datos_bancarios", {
   clabe: varchar("clabe", { length: 18 }),
   // CUENTA: solo dígitos, SIEMPRE texto (ceros a la izquierda).
   cuenta: varchar("cuenta", { length: 20 }),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
 });
 
 // ---------------------------------------------------------------------------
@@ -374,8 +554,12 @@ export const identificaciones = pgTable(
     tipo: text("tipo").notNull(),
     numero: varchar("numero", { length: 64 }),
     fechaVencimiento: date("fecha_vencimiento"),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
   },
   (t) => [index("identificaciones_persona_idx").on(t.personaId)],
 );
@@ -412,7 +596,9 @@ export const movimientosImss = pgTable(
     sdi: numeric("sdi", { precision: 12, scale: 4 }),
 
     // Append-only: sin updated_at.
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
   },
   (t) => [
     index("movimientos_imss_persona_idx").on(t.personaId),
@@ -447,7 +633,9 @@ export const movimientosVacaciones = pgTable(
     descripcion: text("descripcion"),
 
     // Append-only.
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
   },
   (t) => [index("movimientos_vacaciones_persona_idx").on(t.personaId)],
 );

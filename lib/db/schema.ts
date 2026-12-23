@@ -308,6 +308,41 @@ export const relacionesLaborales = pgTable(
 );
 
 // ---------------------------------------------------------------------------
+// HISTORIAL DE ESTATUS DEL EMPLEADO (ledger append-only)
+// ---------------------------------------------------------------------------
+
+/**
+ * Cada cambio del estatus editable queda registrado con fecha, usuario y
+ * estatus anterior/nuevo. Nunca se actualiza ni se borra: es el historial que
+ * responde "desde cuándo" está activo, incapacitado o inactivo.
+ */
+export const historialEstatusEmpleado = pgTable(
+  "historial_estatus_empleado",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    relacionLaboralId: uuid("relacion_laboral_id")
+      .notNull()
+      .references(() => relacionesLaborales.id, { onDelete: "cascade" }),
+    estatusAnterior: estatusEmpleadoEnum("estatus_anterior"),
+    estatusNuevo: estatusEmpleadoEnum("estatus_nuevo").notNull(),
+    fechaCambio: timestamp("fecha_cambio", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    usuarioId: uuid("usuario_id").references(() => usuarios.id, {
+      onDelete: "set null",
+    }),
+    usuarioEmail: text("usuario_email"),
+    motivo: text("motivo"),
+  },
+  (t) => [
+    index("historial_estatus_relacion_idx").on(
+      t.relacionLaboralId,
+      t.fechaCambio,
+    ),
+  ],
+);
+
+// ---------------------------------------------------------------------------
 // NÓMINA (registros por periodo, importados desde el desglose de nómina)
 // ---------------------------------------------------------------------------
 

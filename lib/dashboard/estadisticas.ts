@@ -12,6 +12,7 @@ export interface Estadisticas {
   personas: number;
   relaciones: number;
   activos: number;
+  incapacitados: number;
   conErrores: number;
   sinCurp: number;
   nssDuplicados: number;
@@ -29,6 +30,7 @@ export async function obtenerEstadisticas(): Promise<Estadisticas> {
     personas,
     [relaciones],
     [activos],
+    [incapacitados],
     porPagadoraRows,
     porEstatusRows,
     nominaRows,
@@ -46,6 +48,10 @@ export async function obtenerEstadisticas(): Promise<Estadisticas> {
       .select({ valor: count() })
       .from(schema.relacionesLaborales)
       .where(eq(schema.relacionesLaborales.estatusEmpleado, "ACTIVO")),
+    db
+      .select({ valor: count() })
+      .from(schema.relacionesLaborales)
+      .where(eq(schema.relacionesLaborales.estatusEmpleado, "INCAPACIDAD")),
     db
       .select({ etiqueta: schema.contextos.codigo, valor: count() })
       .from(schema.relacionesLaborales)
@@ -98,6 +104,7 @@ export async function obtenerEstadisticas(): Promise<Estadisticas> {
     personas: personas.length,
     relaciones: relaciones?.valor ?? 0,
     activos: activos?.valor ?? 0,
+    incapacitados: incapacitados?.valor ?? 0,
     conErrores,
     sinCurp,
     nssDuplicados: [...conteoNss.values()].filter((n) => n > 1).length,

@@ -67,6 +67,17 @@ export interface Ficha360Domicilio {
   estado: string | null;
 }
 
+export interface Ficha360CambioEstatus {
+  id: string;
+  relacionLaboralId: string;
+  estatusAnterior: EstatusEmpleado | null;
+  estatusNuevo: EstatusEmpleado;
+  /** Fecha del cambio en ISO 8601 (UTC). */
+  fechaCambio: string;
+  usuarioEmail: string | null;
+  motivo: string | null;
+}
+
 export interface Ficha360 {
   persona: Ficha360Persona;
   relaciones: Ficha360Relacion[];
@@ -74,6 +85,7 @@ export interface Ficha360 {
   contacto: Ficha360Contacto | null;
   domicilios: Ficha360Domicilio[];
   nomina: RegistroNomina[];
+  historialEstatus: Ficha360CambioEstatus[];
 }
 
 export async function obtenerFicha360(
@@ -100,8 +112,14 @@ export async function obtenerFicha360(
 
   if (!persona) return null;
 
-  const [relaciones, bancos, contactos, domicilios, nominaRows] =
-    await Promise.all([
+  const [
+    relaciones,
+    bancos,
+    contactos,
+    domicilios,
+    nominaRows,
+    historialEstatusRows,
+  ] = await Promise.all([
       db
         .select({
           id: schema.relacionesLaborales.id,
@@ -184,6 +202,26 @@ export async function obtenerFicha360(
           desc(schema.nominaRegistros.periodoDe),
           desc(schema.nominaRegistros.periodoA),
         ),
+      db
+        .select({
+          id: schema.historialEstatusEmpleado.id,
+          relacionLaboralId: schema.historialEstatusEmpleado.relacionLaboralId,
+          estatusAnterior: schema.historialEstatusEmpleado.estatusAnterior,
+          estatusNuevo: schema.historialEstatusEmpleado.estatusNuevo,
+          fechaCambio: schema.historialEstatusEmpleado.fechaCambio,
+          usuarioEmail: schema.historialEstatusEmpleado.usuarioEmail,
+          motivo: schema.historialEstatusEmpleado.motivo,
+        })
+        .from(schema.historialEstatusEmpleado)
+        .innerJoin(
+          schema.relacionesLaborales,
+          eq(
+            schema.historialEstatusEmpleado.relacionLaboralId,
+            schema.relacionesLaborales.id,
+          ),
+        )
+        .where(eq(schema.relacionesLaborales.personaId, personaId))
+        .orderBy(desc(schema.historialEstatusEmpleado.fechaCambio)),
     ]);
 
   return {
@@ -193,5 +231,9 @@ export async function obtenerFicha360(
     contacto: contactos[0] ?? null,
     domicilios,
     nomina: nominaRows.map((fila) => fila.registro),
+    historialEstatus: historialEstatusRows.map((fila) => ({
+      ...fila,
+      fechaCambio: fila.fechaCambio.toISOString(),
+    })),
   };
 }

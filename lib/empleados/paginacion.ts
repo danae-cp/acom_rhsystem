@@ -1,4 +1,4 @@
-import { ESTATUS_OPERATIVOS } from "../importacion/saneamiento/estatus";
+import { ESTATUS_EMPLEADO, type EstatusEmpleado } from "../nomina/estatus-empleado";
 
 /**
  * Parámetros de la pantalla /empleados: lectura segura de la URL, escape de
@@ -13,7 +13,7 @@ const PATRON_PLAZA = /^[A-Z0-9_]{1,30}$/;
 export interface FiltrosEmpleados {
   q: string;
   plaza: string;
-  estatus: string;
+  estatus: EstatusEmpleado | "";
   pagina: number;
 }
 
@@ -32,7 +32,9 @@ export function leerFiltros(params: ParamsUrl): FiltrosEmpleados {
   return {
     q,
     plaza: PATRON_PLAZA.test(plazaRaw) ? plazaRaw : "",
-    estatus: (ESTATUS_OPERATIVOS as readonly string[]).includes(estatusRaw) ? estatusRaw : "",
+    estatus: (ESTATUS_EMPLEADO as readonly string[]).includes(estatusRaw)
+      ? (estatusRaw as EstatusEmpleado)
+      : "",
     pagina: Number.isFinite(paginaRaw) && paginaRaw >= 1 ? paginaRaw : 1,
   };
 }

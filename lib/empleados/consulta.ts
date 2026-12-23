@@ -1,8 +1,8 @@
-import { and, asc, count, eq, ilike, or, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, inArray, or, type SQL } from "drizzle-orm";
 import { db, schema } from "../db";
 import { validarPersona, type Hallazgo } from "../revision/validar-persona";
 import { alertaNoEmpleadoPlaza, cargarMapaEstados } from "../revision/alertas";
-import { ESTATUS_OPERATIVOS } from "../importacion/saneamiento/estatus";
+import { ESTATUS_EMPLEADO, type EstatusEmpleado } from "../nomina/estatus-empleado";
 import { escaparLike, TAMANO_PAGINA, type FiltrosEmpleados } from "./paginacion";
 
 export interface FilaEmpleado {
@@ -15,7 +15,9 @@ export interface FilaEmpleado {
   fechaNacimiento: string | null;
   noEmpleadoOficial: string | null;
   noEmpleadoOriginal: string | null;
-  estatus: string;
+  estatusEmpleado: EstatusEmpleado;
+  /** Fecha ISO del último cambio de estatus (null si nunca se ha cambiado). */
+  estatusDesde: string | null;
   pagadora: string | null;
   plaza: string | null;
   sdiIdse: string | null;
@@ -41,7 +43,9 @@ function condicionesDe(f: FiltrosEmpleados): SQL | undefined {
     );
   }
   if (f.plaza) condiciones.push(eq(schema.plazas.codigo, f.plaza));
-  if (f.estatus) condiciones.push(eq(schema.relacionesLaborales.estatusOperativo, f.estatus));
+  if (f.estatus) {
+    condiciones.push(eq(schema.relacionesLaborales.estatusEmpleado, f.estatus));
+  }
 
   return and(...condiciones);
 }
@@ -65,7 +69,7 @@ export async function listarEmpleados(
         fechaNacimiento: schema.personas.fechaNacimiento,
         noEmpleadoOficial: schema.relacionesLaborales.noEmpleadoOficial,
         noEmpleadoOriginal: schema.relacionesLaborales.noEmpleadoOriginal,
-        estatus: schema.relacionesLaborales.estatusOperativo,
+        estatusEmpleado: schema.relacionesLaborales.estatusEmpleado,
         pagadora: schema.contextos.codigo,
         plaza: schema.plazas.codigo,
         sdiIdse: schema.relacionesLaborales.sdiIdse,
@@ -87,9 +91,36 @@ export async function listarEmpleados(
     cargarMapaEstados(db),
   ]);
 
+  const ultimosCambios = filas.length
+    ? await db
+        .selectDistinctOn([schema.historialEstatusEmpleado.relacionLaboralId], {
+          relacionLaboralId: schema.historialEstatusEmpleado.relacionLaboralId,
+          fechaCambio: schema.historialEstatusEmpleado.fechaCambio,
+        })
+        .from(schema.historialEstatusEmpleado)
+        .where(
+          inArray(
+            schema.historialEstatusEmpleado.relacionLaboralId,
+            filas.map((fila) => fila.relacionId),
+          ),
+        )
+        .orderBy(
+          asc(schema.historialEstatusEmpleado.relacionLaboralId),
+          desc(schema.historialEstatusEmpleado.fechaCambio),
+        )
+    : [];
+
+  const desdePorRelacion = new Map(
+    ultimosCambios.map((cambio) => [
+      cambio.relacionLaboralId,
+      cambio.fechaCambio.toISOString(),
+    ]),
+  );
+
   return {
     filas: filas.map((fila) => ({
       ...fila,
+      estatusDesde: desdePorRelacion.get(fila.relacionId) ?? null,
       hallazgos: validarPersona(fila),
       alertaNoEmpleado: alertaNoEmpleadoPlaza(
         fila.noEmpleadoOficial,
@@ -103,11 +134,11 @@ export async function listarEmpleados(
 
 export async function obtenerOpcionesFiltro(): Promise<{
   plazas: { codigo: string; nombre: string }[];
-  estatus: string[];
+  estatus: EstatusEmpleado[];
 }> {
   const plazas = await db
     .select({ codigo: schema.plazas.codigo, nombre: schema.plazas.nombre })
     .from(schema.plazas)
     .orderBy(asc(schema.plazas.nombre));
-  return { plazas, estatus: [...ESTATUS_OPERATIVOS] };
+  return { plazas, estatus: [...ESTATUS_EMPLEADO] };
 }

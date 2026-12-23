@@ -5,6 +5,7 @@ import type { CampoCanonico } from "./diccionario-canonico";
 import { mapearColumnas } from "./mapeador";
 import { plazaDesdeTexto } from "./plazas";
 import { mapearEstatusEmpleado } from "../nomina/estatus-empleado";
+import { MOTIVO_ESTATUS_INICIAL } from "../nomina/historial-estatus";
 import { normalizarNoEmpleadoOficial } from "../nomina/no-empleado-oficial";
 import type { HojaLeida } from "./parser-xlsx";
 import {
@@ -1003,6 +1004,8 @@ async function upsertRelacion(
     return { id: existente.id, creada: false };
   }
 
+  const estatusInicial = mapearEstatusEmpleado(datos.estatusOperativo);
+
   const [nueva] = await tx
     .insert(schema.relacionesLaborales)
     .values({
@@ -1013,7 +1016,7 @@ async function upsertRelacion(
       noEmpleadoOriginal,
       noEmpleadoOficial: oficialFinal,
       estatusOperativo: datos.estatusOperativo,
-      estatusEmpleado: mapearEstatusEmpleado(datos.estatusOperativo),
+      estatusEmpleado: estatusInicial,
       fuente: contexto.fuente,
       sdi: datos.sdi,
       sdiIdse: datos.sdiIdse,
@@ -1034,6 +1037,14 @@ async function upsertRelacion(
       fechaMovimientoReingreso: datos.fechaMovimientoReingreso,
     })
     .returning({ id: schema.relacionesLaborales.id });
+
+  await tx.insert(schema.historialEstatusEmpleado).values({
+    relacionLaboralId: nueva.id,
+    estatusAnterior: null,
+    estatusNuevo: estatusInicial,
+    usuarioEmail: "sistema@nomipaq.local",
+    motivo: MOTIVO_ESTATUS_INICIAL,
+  });
 
   return { id: nueva.id, creada: true };
 }

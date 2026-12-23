@@ -109,23 +109,58 @@ export async function actualizarEstatusEmpleado(input: {
 
   const { relacionId, estatus } = validacion.data;
 
-  const [actualizada] = await db
-    .update(schema.relacionesLaborales)
-    .set({ estatusEmpleado: estatus, updatedAt: new Date() })
-    .where(eq(schema.relacionesLaborales.id, relacionId))
-    .returning({
-      id: schema.relacionesLaborales.id,
-      estatusEmpleado: schema.relacionesLaborales.estatusEmpleado,
+  const resultado = await dbTransaccional.transaction(async (tx) => {
+    const [actual] = await tx
+      .select({
+        id: schema.relacionesLaborales.id,
+        estatusEmpleado: schema.relacionesLaborales.estatusEmpleado,
+      })
+      .from(schema.relacionesLaborales)
+      .where(eq(schema.relacionesLaborales.id, relacionId))
+      .for("update")
+      .limit(1);
+
+    if (!actual) return { tipo: "no_existe" } as const;
+    if (actual.estatusEmpleado === estatus) {
+      return { tipo: "sin_cambio", estatus } as const;
+    }
+
+    await tx
+      .update(schema.relacionesLaborales)
+      .set({ estatusEmpleado: estatus, updatedAt: new Date() })
+      .where(eq(schema.relacionesLaborales.id, relacionId));
+
+    await tx.insert(schema.historialEstatusEmpleado).values({
+      relacionLaboralId: relacionId,
+      estatusAnterior: actual.estatusEmpleado,
+      estatusNuevo: estatus,
+      usuarioId: usuario.id,
+      usuarioEmail: usuario.email,
     });
 
-  if (!actualizada)
+    return {
+      tipo: "actualizado",
+      anterior: actual.estatusEmpleado,
+      estatus,
+    } as const;
+  });
+
+  if (resultado.tipo === "no_existe") {
     return { ok: false, error: "La relación laboral ya no existe." };
+  }
+
+  if (resultado.tipo === "sin_cambio") {
+    return {
+      ok: true,
+      mensaje: `El estatus ya era ${ETIQUETA_ESTATUS_EMPLEADO[estatus]}`,
+    };
+  }
 
   await registrarEventoAuditoria({
     evento: "CAMBIO_ESTATUS_EMPLEADO",
     email: usuario.email,
     usuarioId: usuario.id,
-    detalle: `relacion=${relacionId}; estatus=${estatus}`,
+    detalle: `relacion=${relacionId}; anterior=${resultado.anterior}; nuevo=${estatus}`,
   });
 
   revalidatePath("/", "layout");

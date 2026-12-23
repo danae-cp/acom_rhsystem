@@ -1,14 +1,24 @@
 import { asc, eq } from "drizzle-orm";
 import { db, schema } from "../db";
+import type { EstatusEmpleado } from "./estatus-empleado";
 import type { FilaExportacionNomina } from "./exportar-registros-nomina";
 
-/** Carga el desglose completo con la identidad necesaria para el XLSX. */
-export async function cargarRegistrosNomina(): Promise<
-  FilaExportacionNomina[]
-> {
+export interface FilaNominaDetalle extends FilaExportacionNomina {
+  personaId: string;
+  puesto: string | null;
+  noEmpleadoOficial: string | null;
+  estatusEmpleado: EstatusEmpleado;
+}
+
+/** Carga una fila por nómina, con identidad y relación laboral; no agrega montos. */
+export async function cargarRegistrosNomina(): Promise<FilaNominaDetalle[]> {
   return db
     .select({
       registro: schema.nominaRegistros,
+      personaId: schema.personas.id,
+      puesto: schema.relacionesLaborales.puesto,
+      noEmpleadoOficial: schema.relacionesLaborales.noEmpleadoOficial,
+      estatusEmpleado: schema.relacionesLaborales.estatusEmpleado,
       plaza: schema.plazas.codigo,
       nombreCompleto: schema.personas.nombreCompleto,
       rfc: schema.personas.rfc,

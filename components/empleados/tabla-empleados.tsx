@@ -7,20 +7,24 @@ import { HallazgosBadges } from "@/components/validacion/hallazgos-badges";
 import { maskPII } from "@/lib/auth/mask-pii";
 import { puedeEditar, type RolUsuario } from "@/lib/auth/permisos";
 import type { FilaEmpleado } from "@/lib/empleados/consulta";
+import {
+  ETIQUETA_ESTATUS_EMPLEADO,
+  type EstatusEmpleado,
+} from "@/lib/nomina/estatus-empleado";
+import { formatearFechaCorta } from "@/lib/nomina/historial-estatus";
 
 interface OpcionPlaza {
   codigo: string;
   nombre: string;
 }
 
-function varianteEstatus(estatus: string): BadgeProps["variant"] {
+function varianteEstatus(estatus: EstatusEmpleado): BadgeProps["variant"] {
   switch (estatus) {
     case "ACTIVO":
       return "success";
-    case "BAJA_PENDIENTE":
-    case "ESPERA_BAJA":
+    case "INCAPACIDAD":
       return "warning";
-    case "INCAPACITADO":
+    case "VACACIONES":
       return "info";
     default:
       return "neutral";
@@ -106,7 +110,16 @@ export function TablaEmpleados({
               )}
             </TableCell>
             <TableCell>
-              <Badge variant={varianteEstatus(fila.estatus)}>{fila.estatus}</Badge>
+              <div className="flex flex-col gap-1">
+                <Badge variant={varianteEstatus(fila.estatusEmpleado)}>
+                  {ETIQUETA_ESTATUS_EMPLEADO[fila.estatusEmpleado]}
+                </Badge>
+                {fila.estatusDesde && (
+                  <span className="font-mono text-[11px] text-zinc-500">
+                    Desde {formatearFechaCorta(fila.estatusDesde)}
+                  </span>
+                )}
+              </div>
             </TableCell>
             <TableCell className="text-right">
               {editable ? (

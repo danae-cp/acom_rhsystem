@@ -17,6 +17,13 @@ describe("leerFiltros", () => {
     expect(leerFiltros({ estatus: "ACTIVO'; DROP TABLE" }).estatus).toBe("");
   });
 
+  it("acepta los cuatro estatus editables del empleado", () => {
+    for (const estatus of ["ACTIVO", "INACTIVO", "INCAPACIDAD", "VACACIONES"]) {
+      expect(leerFiltros({ estatus }).estatus).toBe(estatus);
+    }
+    expect(leerFiltros({ estatus: "INCAPACITADO" }).estatus).toBe("");
+  });
+
   it("descarta plazas con caracteres no permitidos", () => {
     expect(leerFiltros({ plaza: "colima" }).plaza).toBe("");
     expect(leerFiltros({ plaza: "A B" }).plaza).toBe("");

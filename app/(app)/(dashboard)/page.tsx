@@ -39,8 +39,14 @@ export default async function DashboardPage() {
         <StatCard
           etiqueta="Activos"
           valor={e.activos}
-          detalle="Estatus de empleado ACTIVO"
+          detalle="Solo estatus ACTIVO; incapacidad no cuenta"
           tono="success"
+        />
+        <StatCard
+          etiqueta="Incapacitados"
+          valor={e.incapacitados}
+          detalle="Estatus INCAPACIDAD sin contar como activos"
+          tono={e.incapacitados > 0 ? "warning" : "neutral"}
         />
         <StatCard
           etiqueta="Con errores"

@@ -1,12 +1,16 @@
 import Link from "next/link";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
+import {
+  ETIQUETA_ESTATUS_EMPLEADO,
+  type EstatusEmpleado,
+} from "@/lib/nomina/estatus-empleado";
 import type { FiltrosEmpleados } from "@/lib/empleados/paginacion";
 
 interface BarraFiltrosProps {
   filtros: FiltrosEmpleados;
   plazas: { codigo: string; nombre: string }[];
-  estatus: string[];
+  estatus: EstatusEmpleado[];
 }
 
 /** Formulario GET: los filtros viven en la URL, sin estado en el cliente. */
@@ -47,7 +51,7 @@ export function BarraFiltros({ filtros, plazas, estatus }: BarraFiltrosProps) {
           <option value="">Todos</option>
           {estatus.map((e) => (
             <option key={e} value={e}>
-              {e.replaceAll("_", " ")}
+              {ETIQUETA_ESTATUS_EMPLEADO[e]}
             </option>
           ))}
         </Select>

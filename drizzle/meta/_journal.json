@@ -36,6 +36,13 @@
       "when": 1797010202389,
       "tag": "0004_nomina_periodo_upsert",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797016442563,
+      "tag": "0005_curious_devos",
+      "breakpoints": true
     }
   ]
 }

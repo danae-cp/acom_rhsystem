@@ -19,6 +19,11 @@ import { maskPII } from "@/lib/auth/mask-pii";
 import type { RolUsuario } from "@/lib/auth/permisos";
 import { requerirUsuario } from "@/lib/auth/sesion";
 import { obtenerFicha360 } from "@/lib/empleados/ficha";
+import { ETIQUETA_ESTATUS_EMPLEADO, type EstatusEmpleado } from "@/lib/nomina/estatus-empleado";
+import {
+  etiquetaCambioEstatus,
+  formatearFechaCambio,
+} from "@/lib/nomina/historial-estatus";
 import { cn } from "@/lib/utils";
 
 export const runtime = "nodejs";
@@ -79,8 +84,31 @@ export default async function FichaEmpleadoPage({ params }: Props) {
   if (!ficha) notFound();
 
   const rol: RolUsuario = usuario.rol;
-  const { persona, relaciones, banco, contacto, domicilios, nomina } = ficha;
+  const { persona, relaciones, banco, contacto, domicilios, nomina, historialEstatus } =
+    ficha;
   const soloLectura = rol !== "ADMIN" && rol !== "CAPTURISTA";
+
+  // El historial viene ordenado del más reciente al más antiguo: la primera
+  // aparición por relación es el cambio vigente.
+  const ultimoCambioPorRelacion = new Map<string, string>();
+  for (const cambio of historialEstatus) {
+    if (!ultimoCambioPorRelacion.has(cambio.relacionLaboralId)) {
+      ultimoCambioPorRelacion.set(
+        cambio.relacionLaboralId,
+        cambio.fechaCambio,
+      );
+    }
+  }
+
+  const varianteEstatus: Record<
+    EstatusEmpleado,
+    "success" | "warning" | "info" | "neutral"
+  > = {
+    ACTIVO: "success",
+    INACTIVO: "neutral",
+    INCAPACIDAD: "warning",
+    VACACIONES: "info",
+  };
 
   return (
     <>
@@ -293,6 +321,10 @@ export default async function FichaEmpleadoPage({ params }: Props) {
                                 relacionId={relacion.id}
                                 valor={relacion.estatusEmpleado}
                                 soloLectura={soloLectura}
+                                desde={formatearFechaCambio(
+                                  ultimoCambioPorRelacion.get(relacion.id) ??
+                                    null,
+                                )}
                               />
                             </TableCell>
                             <TableCell className="text-right font-mono text-xs tabular-nums">
@@ -311,6 +343,58 @@ export default async function FichaEmpleadoPage({ params }: Props) {
                       </TableBody>
                     </Table>
                   </div>
+                )}
+              </Seccion>
+            </div>
+
+            <div className="mt-5">
+              <Seccion titulo="Historial de estatus">
+                {historialEstatus.length === 0 ? (
+                  <p className="text-sm text-zinc-400">
+                    Sin cambios registrados. El historial se llena desde ahora
+                    en cada modificación del estatus.
+                  </p>
+                ) : (
+                  <Table>
+                    <TableHeader>
+                      <tr>
+                        <TableHead>Fecha del cambio</TableHead>
+                        <TableHead>Movimiento</TableHead>
+                        <TableHead>Usuario</TableHead>
+                        <TableHead>Motivo</TableHead>
+                      </tr>
+                    </TableHeader>
+                    <TableBody>
+                      {historialEstatus.map((cambio) => (
+                        <TableRow key={cambio.id}>
+                          <TableCell className="whitespace-nowrap font-mono text-xs text-zinc-300">
+                            {formatearFechaCambio(cambio.fechaCambio)}
+                          </TableCell>
+                          <TableCell className="text-xs text-white">
+                            <span className="flex flex-wrap items-center gap-2">
+                              <Badge
+                                variant={varianteEstatus[cambio.estatusNuevo]}
+                              >
+                                {ETIQUETA_ESTATUS_EMPLEADO[cambio.estatusNuevo]}
+                              </Badge>
+                              <span className="text-zinc-400">
+                                {etiquetaCambioEstatus(
+                                  cambio.estatusAnterior,
+                                  cambio.estatusNuevo,
+                                )}
+                              </span>
+                            </span>
+                          </TableCell>
+                          <TableCell className="font-mono text-[11px] text-zinc-400">
+                            {cambio.usuarioEmail ?? "sistema"}
+                          </TableCell>
+                          <TableCell className="text-xs text-zinc-400">
+                            {cambio.motivo ?? "Cambio manual desde la Ficha 360"}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
                 )}
               </Seccion>
             </div>
